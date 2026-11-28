@@ -725,6 +725,7 @@ function TenkhahRankingPanel({
           unit="ریال"
           showValues={false}
           large
+          uniformRows
           empty="موردی برای نمایش وجود ندارد."
           onRowAction={detailItemsKey && onShowRequests ? (person) => onShowRequests({
             title: `درخواست‌های تنخواه ${person.name}`,
