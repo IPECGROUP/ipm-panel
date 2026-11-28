@@ -7,6 +7,7 @@ import { CalendarDays, ExternalLink, FileText, Plus, UserRound } from "lucide-re
 import { useSearchParams } from "react-router-dom";
 import { Card } from "../components/ui/Card";
 import { useAuth } from "../components/AuthProvider";
+import { canOpenPage } from "../utils/pageAccess";
 import { todayJalaliYmd } from "../utils/date";
 import { toEnglishDigits } from "../utils/format";
 import { useFeatureVisibility } from "../hooks/useFeatureAccess.js";
@@ -536,6 +537,9 @@ export default function PaymentRequestPage() {
   const [selected, setSelected] = useState(null);
   const [selectedTenkhah, setSelectedTenkhah] = useState(null);
   const [filterQuery, setFilterQuery] = useState("");
+  const [showAllRequests, setShowAllRequests] = useState(false);
+  const [allRequests, setAllRequests] = useState(null);
+  const canViewAllRequests = canOpenPage(user, "/finance/financial-management-dashboard");
   const [filterQuick, setFilterQuick] = useState("");
   const [filterOwnership, setFilterOwnership] = useState("");
   const [filterStatus, setFilterStatus] = useState("");
@@ -606,6 +610,17 @@ export default function PaymentRequestPage() {
   }, [api]);
 
   useEffect(() => { loadItems(); }, [loadItems]);
+  useEffect(() => {
+    if (!showAllRequests || !canViewAllRequests) return;
+    let active = true;
+    setAllRequests(null);
+    Promise.all([api("/requests?dashboard=1"), api("/tenkhah?dashboard=1")])
+      .then(([payments, tenkhah]) => {
+        if (active) setAllRequests({ payments: payments.items || [], tenkhah: tenkhah.items || [] });
+      })
+      .catch(() => { if (active) { setError("دریافت همه درخواست‌ها انجام نشد."); setShowAllRequests(false); } });
+    return () => { active = false; };
+  }, [api, canViewAllRequests, showAllRequests, items, tenkhahItems]);
   useEffect(() => {
     let active = true;
     api("/cost-breakdown").then((data) => {
@@ -1026,7 +1041,15 @@ export default function PaymentRequestPage() {
 
   const isIncomingForUser = (item) => item.requestType !== "tenkhah" && item.canAct && Number(item.createdById) !== Number(user?.id);
   const isUnreadForUser = (item) => item.requestType !== "tenkhah" && (manualUnreadIds.has(String(item.id)) || (isIncomingForUser(item) && !seenIncomingIds.has(String(item.id))));
-  const tableItems = useMemo(() => [...items, ...tenkhahItems.map(tenkhahTableRow)], [items, tenkhahItems]);
+  const tableItems = useMemo(() => {
+    if (!showAllRequests || !canViewAllRequests) return [...items, ...tenkhahItems.map(tenkhahTableRow)];
+    if (!allRequests) return [];
+    const merge = (all, visible) => {
+      const visibleById = new Map(visible.map((item) => [String(item.id), item]));
+      return all.map((item) => ({ ...item, ...(visibleById.get(String(item.id)) || {}) }));
+    };
+    return [...merge(allRequests.payments, items), ...merge(allRequests.tenkhah, tenkhahItems).map(tenkhahTableRow)];
+  }, [items, tenkhahItems, showAllRequests, canViewAllRequests, allRequests]);
   const filteredItems = useMemo(() => filterRequestRows(tableItems, {
     query: filterQuery,
     quick: filterQuick,
@@ -1495,7 +1518,7 @@ export default function PaymentRequestPage() {
           onClose={() => setBudgetPickerOpen(false)}
         />}
 
-        {!showForm && <RequestFilterBar query={filterQuery} setQuery={setFilterQuery} quick={filterQuick} setQuick={setFilterQuick} ownership={filterOwnership} setOwnership={setFilterOwnership} status={filterStatus} setStatus={setFilterStatus} unread={filterUnread} setUnread={setFilterUnread} fromDate={filterFromDate} setFromDate={setFilterFromDate} toDate={filterToDate} setToDate={setFilterToDate} onExportExcel={exportFilteredExcel} exportingExcel={exportingExcel} exportDisabled={!sortedItems.length} tags={tags} pinnedTagIds={pinnedFilterTagIds} setPinnedTagIds={setPinnedFilterTagIds} activeTagIds={filterTagIds} setActiveTagIds={setFilterTagIds} tagPickOpen={tagPickOpen} setTagPickOpen={setTagPickOpen} tagPickSearch={tagPickSearch} setTagPickSearch={setTagPickSearch} />}
+        {!showForm && <RequestFilterBar canViewAllRequests={canViewAllRequests} showAllRequests={showAllRequests} onToggleAllRequests={() => { setShowAllRequests((current) => !current); setFilterQuery(""); setFilterQuick(""); setFilterOwnership(""); setFilterStatus(""); setFilterUnread(false); setFilterFromDate(""); setFilterToDate(""); setFilterTagIds([]); setSelectedIds(new Set()); }} query={filterQuery} setQuery={setFilterQuery} quick={filterQuick} setQuick={setFilterQuick} ownership={filterOwnership} setOwnership={setFilterOwnership} status={filterStatus} setStatus={setFilterStatus} unread={filterUnread} setUnread={setFilterUnread} fromDate={filterFromDate} setFromDate={setFilterFromDate} toDate={filterToDate} setToDate={setFilterToDate} onExportExcel={exportFilteredExcel} exportingExcel={exportingExcel} exportDisabled={!sortedItems.length} tags={tags} pinnedTagIds={pinnedFilterTagIds} setPinnedTagIds={setPinnedFilterTagIds} activeTagIds={filterTagIds} setActiveTagIds={setFilterTagIds} tagPickOpen={tagPickOpen} setTagPickOpen={setTagPickOpen} tagPickSearch={tagPickSearch} setTagPickSearch={setTagPickSearch} />}
 
         <div className="overflow-hidden rounded-2xl border border-black/10 bg-white text-black dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-100">
           <div className="relative flex min-h-12 items-center justify-between gap-3 border-b border-black/10 bg-neutral-50 px-3 py-2 dark:border-white/10 dark:bg-white/[0.04] lg:hidden">
@@ -1522,7 +1545,7 @@ export default function PaymentRequestPage() {
               <th className="sticky top-0 z-40 bg-[#184a6b] !py-2 !pl-4 text-[14px] font-semibold md:text-[15px]"><span>وضعیت</span><ReadingStatusMenu selectedIds={selectedIds} setSelectedReadStatus={setSelectedReadStatus} canEditSelectedRequest={canEditSelectedRequest} editSelectedRequest={editSelectedRequest} deletingSelected={deletingSelected} deleteSelectedRequests={deleteSelectedRequests} /></th>
             </tr></thead>
             <tbody className="text-[13px] text-black [&>tr]:h-9 [&>tr>td]:!py-0 dark:text-neutral-100">
-              {loading ? <tr><td colSpan={9} className="py-8 text-black/60 dark:text-neutral-400">در حال دریافت...</td></tr> : pageItems.length === 0 ? <tr><td colSpan={9} className="py-8 text-black/60 dark:text-neutral-400">هنوز درخواستی ثبت نشده است.</td></tr> : pageItems.map((item) => <tr key={item.id} onClick={() => item.requestType === "tenkhah" ? setSelectedTenkhah(item) : openPreview(item)} className={`group cursor-pointer transition-colors ${item.requestType === "tenkhah" ? "bg-violet-50/90 hover:bg-violet-100/80 dark:bg-violet-500/[0.12] dark:hover:bg-violet-500/[0.18]" : "bg-black/[0.02] hover:bg-black/[0.04] dark:bg-white/5 dark:hover:bg-white/10"}`}>
+              {(loading || (showAllRequests && !allRequests)) ? <tr><td colSpan={9} className="py-8 text-black/60 dark:text-neutral-400">در حال دریافت...</td></tr> : pageItems.length === 0 ? <tr><td colSpan={9} className="py-8 text-black/60 dark:text-neutral-400">هنوز درخواستی ثبت نشده است.</td></tr> : pageItems.map((item) => <tr key={item.id} onClick={() => item.requestType === "tenkhah" ? setSelectedTenkhah(item) : openPreview(item)} className={`group cursor-pointer transition-colors ${item.requestType === "tenkhah" ? "bg-violet-50/90 hover:bg-violet-100/80 dark:bg-violet-500/[0.12] dark:hover:bg-violet-500/[0.18]" : "bg-black/[0.02] hover:bg-black/[0.04] dark:bg-white/5 dark:hover:bg-white/10"}`}>
                 <td className="border-b border-neutral-300 px-3 dark:border-neutral-700"><input type="checkbox" className="h-4 w-4 accent-black dark:accent-neutral-200" checked={selectedIds.has(String(item.id))} onClick={(event) => event.stopPropagation()} onChange={() => toggleSelected(item.id)} aria-label="انتخاب" /></td>
                 <td className="border-b border-neutral-300 px-0 dark:border-neutral-700">{isUnreadForUser(item) && <span className="mx-auto block h-2 w-2 rounded-full bg-sky-500 ring-2 ring-sky-100 dark:ring-sky-500/25" title="درخواست خوانده‌نشده" aria-label="درخواست خوانده‌نشده" />}</td>
                 <td className="border-b border-neutral-300 px-3 dark:border-neutral-700">{item.requestType === "tenkhah" ? <button type="button" onClick={(event) => { event.stopPropagation(); setSelectedTenkhah(item); }} className="mx-auto inline-flex items-center text-[13px] font-normal text-neutral-900 underline-offset-4 transition hover:underline dark:text-neutral-100" title="نمایش درخواست">{toFa(item.serial)}</button> : <button type="button" onClick={(event) => { event.stopPropagation(); openPreview(item); }} className="mx-auto inline-flex items-center justify-center text-[13px] font-normal underline-offset-4 transition hover:underline" title="نمایش درخواست">{toFa(displayPaymentSerial(item, projects))}</button>}</td>
@@ -1536,7 +1559,7 @@ export default function PaymentRequestPage() {
             </tbody>
           </table></div>
           <div className="grid gap-2.5 p-2.5 sm:grid-cols-2 sm:p-3 lg:hidden">
-            {loading ? <div className="col-span-full py-10 text-center text-sm text-black/60 dark:text-neutral-400">در حال دریافت...</div> : pageItems.length === 0 ? <div className="col-span-full py-10 text-center text-sm text-black/60 dark:text-neutral-400">هنوز درخواستی ثبت نشده است.</div> : pageItems.map((item) => {
+            {(loading || (showAllRequests && !allRequests)) ? <div className="col-span-full py-10 text-center text-sm text-black/60 dark:text-neutral-400">در حال دریافت...</div> : pageItems.length === 0 ? <div className="col-span-full py-10 text-center text-sm text-black/60 dark:text-neutral-400">هنوز درخواستی ثبت نشده است.</div> : pageItems.map((item) => {
               const itemId = String(item.id);
               const itemCurrency = item.requestType === "tenkhah" ? item.currencyName : currencyNameOf(item.currencyTypeId, currencyTypes);
               return <article key={item.id} className={`relative overflow-hidden rounded-2xl border transition ${selectedIds.has(itemId) ? "ring-2 ring-neutral-900/15 dark:ring-white/20" : ""} ${item.requestType === "tenkhah" ? "border-violet-200 bg-violet-50/80 dark:border-violet-400/20 dark:bg-violet-500/10" : "border-black/10 bg-white dark:border-white/10 dark:bg-white/[0.025]"}`}>
@@ -1716,7 +1739,7 @@ function filterRequestRows(rows, { query, quick, tagIds, ownership, status, from
   });
 }
 
-function RequestFilterBar({ query, setQuery, quick, setQuick, ownership, setOwnership, status, setStatus, unread, setUnread, fromDate, setFromDate, toDate, setToDate, onExportExcel, exportingExcel, exportDisabled, tags, pinnedTagIds, setPinnedTagIds, activeTagIds, setActiveTagIds, tagPickOpen, setTagPickOpen, tagPickSearch, setTagPickSearch }) {
+function RequestFilterBar({ canViewAllRequests, showAllRequests, onToggleAllRequests, query, setQuery, quick, setQuick, ownership, setOwnership, status, setStatus, unread, setUnread, fromDate, setFromDate, toDate, setToDate, onExportExcel, exportingExcel, exportDisabled, tags, pinnedTagIds, setPinnedTagIds, activeTagIds, setActiveTagIds, tagPickOpen, setTagPickOpen, tagPickSearch, setTagPickSearch }) {
   const active = new Set((activeTagIds || []).map(String));
   const tagMap = new Map((Array.isArray(tags) ? tags : []).map((tag) => [String(tag?.id ?? ""), tag]));
   const visibleTags = (Array.isArray(pinnedTagIds) ? pinnedTagIds : []).map((id) => tagMap.get(String(id))).filter(Boolean);
@@ -1754,6 +1777,7 @@ function RequestFilterBar({ query, setQuery, quick, setQuick, ownership, setOwne
     <div>
       <div className="mb-1 text-xs font-medium text-neutral-600 dark:text-neutral-300">برچسب ها</div>
       <div className="-mx-1 flex flex-nowrap items-center gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
+        {canViewAllRequests && <button type="button" onClick={onToggleAllRequests} aria-pressed={showAllRequests} className={`inline-flex whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium shadow-sm ring-1 transition ${paymentTagClass(showAllRequests)}`}>همه درخواست‌ها</button>}
         <button type="button" onClick={() => setOwnership(ownership === "mine" ? "" : "mine")} className={`inline-flex whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium shadow-sm ring-1 transition ${paymentTagClass(ownership === "mine")}`}>درخواست‌های من</button>
         <button type="button" onClick={() => setOwnership(ownership === "incoming" ? "" : "incoming")} className={`inline-flex whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium shadow-sm ring-1 transition ${paymentTagClass(ownership === "incoming")}`}>موارد ارسال‌شده به من</button>
         {[['pending', 'در انتظار تأیید'], ['awaiting_payment', 'در انتظار پرداخت'], ['approved', 'پرداخت شد'], ['returned', 'برگشت خورد'], ['rejected', 'رد شد'], ['tenkhah', 'تنخواه']].map(([key, label]) => <button key={key} type="button" onClick={() => setStatus(status === key ? "" : key)} className={`inline-flex whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium transition ${statusBadgeClass(key, status === key)}`}>{label}</button>)}
