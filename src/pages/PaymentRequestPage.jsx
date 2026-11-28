@@ -600,8 +600,8 @@ export default function PaymentRequestPage() {
     setLoading(true);
     try {
       const [paymentData, tenkhahData] = await Promise.all([
-        api("/requests"),
-        api("/tenkhah").catch(() => ({ items: [] })),
+        api("/requests?workflowView=1"),
+        api("/tenkhah?workflowView=1").catch(() => ({ items: [] })),
       ]);
       setItems(Array.isArray(paymentData.items) ? paymentData.items : []);
       setTenkhahItems(Array.isArray(tenkhahData.items) ? tenkhahData.items : []);
