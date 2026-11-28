@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
+import { Link } from "react-router-dom";
 import {
   Bar,
   CartesianGrid,
@@ -1316,19 +1317,20 @@ export default function FinancialManagementDashboardPage() {
         aria-label="میانبرها"
         className="mb-3 rounded-2xl border border-black/10 bg-[#f8f7f2] p-4 text-neutral-900 shadow-sm dark:border-white/10 dark:bg-neutral-900 dark:text-neutral-100 sm:p-5"
       >
+        <h2 className="mb-3 text-sm font-bold">مشاهده همه درخواست‌ها</h2>
         <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:gap-3">
-          <div className="flex min-h-[110px] w-full flex-col items-center justify-center gap-2 rounded-2xl border border-neutral-200 bg-[hsl(10_75%_90%)] px-2 py-3 text-center dark:border-white/10 dark:bg-[hsl(10_45%_25%)] sm:w-[104px]">
+          <Link to="/supply/request?allRequests=1" className="flex min-h-[110px] w-full flex-col items-center justify-center gap-2 rounded-2xl border border-neutral-200 bg-[hsl(10_75%_90%)] px-2 py-3 text-center transition hover:brightness-95 focus-visible:outline focus-visible:outline-2 dark:border-white/10 dark:bg-[hsl(10_45%_25%)] sm:w-[104px]">
             <span className="grid h-11 w-11 place-items-center rounded-xl bg-white/40 dark:bg-white/5">
               <img src="/images/icons/darkhast-tamin.svg" alt="" className="h-7 w-7 opacity-75 dark:invert" />
             </span>
             <span className="line-clamp-2 min-h-8 text-[11px] font-semibold leading-4">درخواست تأمین</span>
-          </div>
-          <div className="flex min-h-[110px] w-full flex-col items-center justify-center gap-2 rounded-2xl border border-neutral-200 bg-[hsl(233_75%_90%)] px-2 py-3 text-center dark:border-white/10 dark:bg-[hsl(233_45%_25%)] sm:w-[104px]">
+          </Link>
+          <Link to="/finance/payment-request?allRequests=1" className="flex min-h-[110px] w-full flex-col items-center justify-center gap-2 rounded-2xl border border-neutral-200 bg-[hsl(233_75%_90%)] px-2 py-3 text-center transition hover:brightness-95 focus-visible:outline focus-visible:outline-2 dark:border-white/10 dark:bg-[hsl(233_45%_25%)] sm:w-[104px]">
             <span className="grid h-11 w-11 place-items-center rounded-xl bg-white/40 dark:bg-white/5">
               <img src="/images/icons/darkhast-pardakht.svg" alt="" className="h-7 w-7 opacity-75 dark:invert" />
             </span>
             <span className="line-clamp-2 min-h-8 text-[11px] font-semibold leading-4">درخواست پرداخت</span>
-          </div>
+          </Link>
         </div>
       </section>
       <Card className="rounded-2xl border border-neutral-200 bg-white p-7 shadow-none md:p-8 dark:border-neutral-800 dark:bg-neutral-900">

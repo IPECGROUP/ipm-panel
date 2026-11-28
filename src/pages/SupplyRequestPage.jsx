@@ -366,7 +366,7 @@ export default function SupplyRequestPage() {
   const [err, setErr] = useState("");
   const [ok, setOk] = useState("");
   const [filterQuery, setFilterQuery] = useState("");
-  const [showAllRequests, setShowAllRequests] = useState(false);
+  const [showAllRequests, setShowAllRequests] = useState(() => searchParams.get("allRequests") === "1");
   const canViewAllRequests = canOpenPage(user, "/finance/financial-management-dashboard");
   const [filterStatus, setFilterStatus] = useState("");
   const [filterOwnership, setFilterOwnership] = useState("");

@@ -1,4 +1,4 @@
-import { confirmationButtonClass, confirmationIconClass } from "../components/ui/confirmationButtonStyle.js";
+﻿import { confirmationButtonClass, confirmationIconClass } from "../components/ui/confirmationButtonStyle.js";
  // درخواست پرداخت
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import UnifiedTagPicker from "../components/UnifiedTagPicker.jsx";
@@ -537,7 +537,7 @@ export default function PaymentRequestPage() {
   const [selected, setSelected] = useState(null);
   const [selectedTenkhah, setSelectedTenkhah] = useState(null);
   const [filterQuery, setFilterQuery] = useState("");
-  const [showAllRequests, setShowAllRequests] = useState(false);
+  const [showAllRequests, setShowAllRequests] = useState(() => searchParams.get("allRequests") === "1");
   const [allRequests, setAllRequests] = useState(null);
   const canViewAllRequests = canOpenPage(user, "/finance/financial-management-dashboard");
   const [filterQuick, setFilterQuick] = useState("");
@@ -1545,7 +1545,7 @@ export default function PaymentRequestPage() {
               <th className="sticky top-0 z-40 bg-[#184a6b] !py-2 !pl-4 text-[14px] font-semibold md:text-[15px]"><span>وضعیت</span><ReadingStatusMenu selectedIds={selectedIds} setSelectedReadStatus={setSelectedReadStatus} canEditSelectedRequest={canEditSelectedRequest} editSelectedRequest={editSelectedRequest} deletingSelected={deletingSelected} deleteSelectedRequests={deleteSelectedRequests} /></th>
             </tr></thead>
             <tbody className="text-[13px] text-black [&>tr]:h-9 [&>tr>td]:!py-0 dark:text-neutral-100">
-              {(loading || (showAllRequests && !allRequests)) ? <tr><td colSpan={9} className="py-8 text-black/60 dark:text-neutral-400">در حال دریافت...</td></tr> : pageItems.length === 0 ? <tr><td colSpan={9} className="py-8 text-black/60 dark:text-neutral-400">هنوز درخواستی ثبت نشده است.</td></tr> : pageItems.map((item) => <tr key={item.id} onClick={() => item.requestType === "tenkhah" ? setSelectedTenkhah(item) : openPreview(item)} className={`group cursor-pointer transition-colors ${item.requestType === "tenkhah" ? "bg-violet-50/90 hover:bg-violet-100/80 dark:bg-violet-500/[0.12] dark:hover:bg-violet-500/[0.18]" : "bg-black/[0.02] hover:bg-black/[0.04] dark:bg-white/5 dark:hover:bg-white/10"}`}>
+              {(loading || (showAllRequests && canViewAllRequests && !allRequests)) ? <tr><td colSpan={9} className="py-8 text-black/60 dark:text-neutral-400">در حال دریافت...</td></tr> : pageItems.length === 0 ? <tr><td colSpan={9} className="py-8 text-black/60 dark:text-neutral-400">هنوز درخواستی ثبت نشده است.</td></tr> : pageItems.map((item) => <tr key={item.id} onClick={() => item.requestType === "tenkhah" ? setSelectedTenkhah(item) : openPreview(item)} className={`group cursor-pointer transition-colors ${item.requestType === "tenkhah" ? "bg-violet-50/90 hover:bg-violet-100/80 dark:bg-violet-500/[0.12] dark:hover:bg-violet-500/[0.18]" : "bg-black/[0.02] hover:bg-black/[0.04] dark:bg-white/5 dark:hover:bg-white/10"}`}>
                 <td className="border-b border-neutral-300 px-3 dark:border-neutral-700"><input type="checkbox" className="h-4 w-4 accent-black dark:accent-neutral-200" checked={selectedIds.has(String(item.id))} onClick={(event) => event.stopPropagation()} onChange={() => toggleSelected(item.id)} aria-label="انتخاب" /></td>
                 <td className="border-b border-neutral-300 px-0 dark:border-neutral-700">{isUnreadForUser(item) && <span className="mx-auto block h-2 w-2 rounded-full bg-sky-500 ring-2 ring-sky-100 dark:ring-sky-500/25" title="درخواست خوانده‌نشده" aria-label="درخواست خوانده‌نشده" />}</td>
                 <td className="border-b border-neutral-300 px-3 dark:border-neutral-700">{item.requestType === "tenkhah" ? <button type="button" onClick={(event) => { event.stopPropagation(); setSelectedTenkhah(item); }} className="mx-auto inline-flex items-center text-[13px] font-normal text-neutral-900 underline-offset-4 transition hover:underline dark:text-neutral-100" title="نمایش درخواست">{toFa(item.serial)}</button> : <button type="button" onClick={(event) => { event.stopPropagation(); openPreview(item); }} className="mx-auto inline-flex items-center justify-center text-[13px] font-normal underline-offset-4 transition hover:underline" title="نمایش درخواست">{toFa(displayPaymentSerial(item, projects))}</button>}</td>
@@ -1559,7 +1559,7 @@ export default function PaymentRequestPage() {
             </tbody>
           </table></div>
           <div className="grid gap-2.5 p-2.5 sm:grid-cols-2 sm:p-3 lg:hidden">
-            {(loading || (showAllRequests && !allRequests)) ? <div className="col-span-full py-10 text-center text-sm text-black/60 dark:text-neutral-400">در حال دریافت...</div> : pageItems.length === 0 ? <div className="col-span-full py-10 text-center text-sm text-black/60 dark:text-neutral-400">هنوز درخواستی ثبت نشده است.</div> : pageItems.map((item) => {
+            {(loading || (showAllRequests && canViewAllRequests && !allRequests)) ? <div className="col-span-full py-10 text-center text-sm text-black/60 dark:text-neutral-400">در حال دریافت...</div> : pageItems.length === 0 ? <div className="col-span-full py-10 text-center text-sm text-black/60 dark:text-neutral-400">هنوز درخواستی ثبت نشده است.</div> : pageItems.map((item) => {
               const itemId = String(item.id);
               const itemCurrency = item.requestType === "tenkhah" ? item.currencyName : currencyNameOf(item.currencyTypeId, currencyTypes);
               return <article key={item.id} className={`relative overflow-hidden rounded-2xl border transition ${selectedIds.has(itemId) ? "ring-2 ring-neutral-900/15 dark:ring-white/20" : ""} ${item.requestType === "tenkhah" ? "border-violet-200 bg-violet-50/80 dark:border-violet-400/20 dark:bg-violet-500/10" : "border-black/10 bg-white dark:border-white/10 dark:bg-white/[0.025]"}`}>
@@ -3619,3 +3619,4 @@ function RegistrationNotice({ info, onClose }) {
     </div>
   </div>, document.body);
 }
+
