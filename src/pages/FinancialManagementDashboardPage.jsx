@@ -449,7 +449,7 @@ function tenkhahRankings(items, beneficiaryBalances = []) {
   return {
     unregistered: rows
       .filter((person) => person.unregistered > 0)
-      .sort((a, b) => b.received - a.received),
+      .sort((a, b) => b.unregistered - a.unregistered),
     unsettled: rows
       .filter((person) => person.unsettled > 0)
       .sort((a, b) => b.unsettled - a.unsettled),
@@ -1282,10 +1282,6 @@ export default function FinancialManagementDashboardPage() {
     () => tenkhahRankings(tenkhahRequests, tenkhahBeneficiaryBalances),
     [tenkhahRequests, tenkhahBeneficiaryBalances],
   );
-  const tenkhahProjectRows = useMemo(
-    () => tenkhahProjects(tenkhahRequests),
-    [tenkhahRequests],
-  );
   const tenkhahHolderRows = useMemo(
     () => buildTenkhahHolderRows(tenkhahRequests, tenkhahBeneficiaryBalances),
     [tenkhahRequests, tenkhahBeneficiaryBalances],
@@ -1382,8 +1378,8 @@ export default function FinancialManagementDashboardPage() {
         <div className="mt-3 grid grid-cols-1 gap-3 xl:grid-cols-3">
           <ReceivedTenkhahPanel rows={tenkhahHolderRows} />
           <TenkhahRankingPanel
-            title="تنخواه‌های دریافت‌شده و ثبت‌نشده"
-            subtitle="همه افراد به ترتیب بیشترین مجموع تنخواه دریافتی"
+            title="تنخواه‌های ثبت‌نشده"
+            subtitle="افراد دارای مانده ثبت‌نشده، به ترتیب بیشترین مانده"
             rows={rankedTenkhah.unregistered}
             valueKey="unregistered"
             valueLabel="مانده ثبت‌نشده"
@@ -1398,17 +1394,7 @@ export default function FinancialManagementDashboardPage() {
             onShowRequests={setAggregateDetails}
           />
         </div>
-        <div className="mt-3 grid grid-cols-1 gap-3 xl:grid-cols-2">
-          <MoneyByProjectPanel
-            title="تنخواه به تفکیک پروژه"
-            subtitle="مبالغ دریافت‌شده، ثبت‌نشده و تسویه‌نشده"
-            rows={tenkhahProjectRows}
-            columns={[
-              { key: "received", label: "دریافت‌شده" },
-              { key: "unregistered", label: "ثبت‌نشده" },
-              { key: "unsettled", label: "تسویه‌نشده" },
-            ]}
-          />
+        <div className="mt-3">
           <MoneyByProjectPanel
             title="بودجه و نقدینگی پروژه‌ها"
             subtitle="بودجه تخصیص‌یافته و نقدینگی باقی‌مانده"
@@ -1418,17 +1404,6 @@ export default function FinancialManagementDashboardPage() {
               { key: "remaining", label: "نقدینگی باقی‌مانده" },
             ]}
           />
-        </div>
-        <div className="mt-3">
-          <FinancialReportPanel
-            normalRequests={normalRequests}
-            tenkhahRequests={tenkhahRequests}
-            projects={projects}
-            userId={user?.id}
-          />
-        </div>
-        <div className="mt-3">
-          <TenkhahHoldersPanel rows={tenkhahHolderRows} onShowRequests={setAggregateDetails} />
         </div>
         <div className="mt-3">
           <TimingPanel timings={operationTimings} />
