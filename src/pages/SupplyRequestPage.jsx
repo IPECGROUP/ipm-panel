@@ -7,6 +7,7 @@ import { useSearchParams } from "react-router-dom";
 import Card from "../components/ui/Card.jsx";
 import JalaliPopupDatePicker from "../components/JalaliPopupDatePicker.jsx";
 import { useAuth } from "../components/AuthProvider.jsx";
+import { canOpenPage } from "../utils/pageAccess";
 import { SupplyActionsPanel } from "./SupplyActionsPage.jsx";
 import { todayJalaliYmd } from "../utils/date.js";
 import { toEnglishDigits } from "../utils/format.js";
@@ -365,6 +366,8 @@ export default function SupplyRequestPage() {
   const [err, setErr] = useState("");
   const [ok, setOk] = useState("");
   const [filterQuery, setFilterQuery] = useState("");
+  const [showAllRequests, setShowAllRequests] = useState(false);
+  const canViewAllRequests = canOpenPage(user, "/finance/financial-management-dashboard");
   const [filterStatus, setFilterStatus] = useState("");
   const [filterOwnership, setFilterOwnership] = useState("");
   const [filterUnread, setFilterUnread] = useState(false);
@@ -418,13 +421,14 @@ export default function SupplyRequestPage() {
     setLoading(true);
     setErr("");
     try {
-      const data = await api("/supply-requests");
+      const listQuery = showAllRequests && canViewAllRequests ? "allRequests=1" : "workflowView=1";
+      const data = await api(`/supply-requests?${listQuery}`);
       const rows = Array.isArray(data?.items) ? data.items : [];
-      if (data?.canEditAll || data?.hasSupplyDelegation) {
+      if (data?.pagination?.hasMore) {
         let page = 2;
         let hasMore = data?.pagination?.hasMore;
         while (hasMore) {
-          const next = await api('/supply-requests?page=' + page++);
+          const next = await api(`/supply-requests?${listQuery}&page=${page++}`);
           rows.push(...(Array.isArray(next?.items) ? next.items : []));
           hasMore = next?.pagination?.hasMore;
         }
@@ -436,7 +440,7 @@ export default function SupplyRequestPage() {
     } finally {
       setLoading(false);
     }
-  }, [api, authLoading]);
+  }, [api, authLoading, showAllRequests, canViewAllRequests]);
 
   const loadProjects = useCallback(async () => {
     try {
@@ -1067,6 +1071,9 @@ export default function SupplyRequestPage() {
 
           {!formOpen && (
             <RequestFilterBar
+              canViewAllRequests={canViewAllRequests}
+              showAllRequests={showAllRequests}
+              onToggleAllRequests={() => { setShowAllRequests((current) => !current); setFilterQuery(""); setFilterStatus(""); setFilterOwnership(""); setFilterUnread(false); setFilterProjectId(""); setFilterQuick(""); setFilterFromDate(""); setFilterToDate(""); setFilterTagIds([]); setFilterRequestTypeIds([]); setSelectedIds(new Set()); }}
               query={filterQuery}
               setQuery={setFilterQuery}
               quick={filterQuick}
@@ -2450,6 +2457,9 @@ function Field({ label, required, children, labelClassName, className = "" }) {
 }
 
 function RequestFilterBar({
+  canViewAllRequests,
+  showAllRequests,
+  onToggleAllRequests,
   query,
   setQuery,
   quick,
@@ -2544,6 +2554,7 @@ function RequestFilterBar({
       <div>
         <div className={labelCls}>برچسب ها</div>
         <div className="flex flex-wrap items-center gap-2">
+          {canViewAllRequests && <button type="button" onClick={onToggleAllRequests} aria-pressed={showAllRequests} className={`${filterChipClass} font-medium shadow-sm ring-1 transition ${showAllRequests ? "bg-[#f48120] text-white ring-[#f48120]" : "bg-white text-[#c35e0c] ring-[#f48120]/50 hover:bg-orange-50 dark:bg-transparent dark:text-orange-300 dark:hover:bg-orange-500/10"}`}>همه درخواست‌ها</button>}
           <button type="button" onClick={() => setOwnership(ownership === "mine" ? "" : "mine")} className={`${filterChipClass} font-medium shadow-sm ring-1 ${plainFilterTagClass(ownership === "mine")}`}>درخواست‌های من</button>
           <button type="button" onClick={() => setOwnership(ownership === "incoming" ? "" : "incoming")} className={`${filterChipClass} font-medium shadow-sm ring-1 ${plainFilterTagClass(ownership === "incoming")}`}>موارد ارسال‌شده به من</button>
           <button type="button" onClick={() => setUnread(!unread)} className={`${filterChipClass} font-medium shadow-sm ring-1 ${plainFilterTagClass(unread)}`}>خوانده نشده</button>
