@@ -21,6 +21,7 @@ import { api } from "../utils/api.js";
 import { getForecastMonths, toEnglishDigits } from "../utils/cashFlowForecast.js";
 import { PaymentPreview, TenkhahPreviewV4 } from "./PaymentRequestPage.jsx";
 import { ShareChart } from "./KnowledgeManagementDashboardPage.jsx";
+import "./FinancialManagementDashboardPage.css";
 
 const PAGE_ICON = "/images/icons/dashboard-12.svg";
 
@@ -345,6 +346,22 @@ function TimingPanel({ timings }) {
   const [hoveredStage, setHoveredStage] = useState(null);
   const [tooltipVisible, setTooltipVisible] = useState(false);
   const [tooltipPosition, setTooltipPosition] = useState({ x: 0, y: 0 });
+  const [reducedMotion, setReducedMotion] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  useEffect(() => {
+    const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => setReducedMotion(preference.matches);
+    preference.addEventListener("change", update);
+    return () => preference.removeEventListener("change", update);
+  }, []);
+  useEffect(() => {
+    const hide = () => setTooltipVisible(false);
+    window.addEventListener("scroll", hide, true);
+    window.addEventListener("resize", hide);
+    return () => {
+      window.removeEventListener("scroll", hide, true);
+      window.removeEventListener("resize", hide);
+    };
+  }, []);
   const stages = [
     "برنامه‌ریزی و کنترل پروژه",
     "مدیر پروژه",
@@ -358,6 +375,7 @@ function TimingPanel({ timings }) {
         timings[index].length
       : null,
     maximum: timings[index]?.length ? Math.max(...timings[index]) : null,
+    count: timings[index]?.length ?? 0,
   }));
   const colors = ["#0ea5e9", "#f59e0b", "#8b5cf6", "#10b981"];
   const total = values.reduce((sum, stage) => sum + (stage.average ?? 0), 0);
@@ -368,19 +386,19 @@ function TimingPanel({ timings }) {
   }));
   const slices = chartValues.filter((stage) => stage.average > 0);
   const selected = chartValues.find((stage) => stage.label === selectedStage);
+  const activeStage = tooltipVisible ? hoveredStage : selected;
   const moveTimingTooltip = (stage, event) => {
-    const chart = event.currentTarget.closest(".recharts-wrapper")?.getBoundingClientRect();
-    if (!chart) return;
-    const width = 200;
-    const height = 100;
-    const x = Math.max(8, Math.min(event.clientX - width / 2, window.innerWidth - width - 8));
-    const y = chart.top >= height + 8 ? chart.top - height - 8 : Math.min(chart.bottom + 8, window.innerHeight - height - 8);
+    const anchor = (event.currentTarget.closest(".recharts-wrapper") || event.currentTarget).getBoundingClientRect();
+    const width = Math.min(264, window.innerWidth - 24);
+    const height = 222;
+    const x = Math.max(12, Math.min(anchor.left + anchor.width / 2 - width / 2, window.innerWidth - width - 12));
+    const y = Math.max(12, anchor.top >= height + 24 ? anchor.top - height - 12 : Math.min(anchor.bottom + 12, window.innerHeight - height - 12));
     setHoveredStage(stage);
     setTooltipPosition({ x, y });
     setTooltipVisible(true);
   };
   return (
-    <Card className="min-h-[410px] rounded-2xl border-neutral-200 p-4 shadow-none dark:border-neutral-800">
+    <Card className="timing-panel min-h-[410px] rounded-2xl border-neutral-200 p-4 shadow-none dark:border-neutral-800" onKeyDown={(event) => { if (event.key === "Escape") { setTooltipVisible(false); setSelectedStage(null); } }}>
       <div className="mb-4">
         <span className="block text-sm font-bold">
           مدت زمان بررسی درخواست‌ها
@@ -394,27 +412,36 @@ function TimingPanel({ timings }) {
           <div className="relative h-64 w-64 shrink-0" dir="ltr">
             <ResponsiveContainer width="100%" height={256}>
               <PieChart>
-                <Pie data={slices} dataKey="average" nameKey="label" cx="50%" cy="50%" innerRadius="64%" outerRadius="88%" paddingAngle={slices.length > 1 ? 1 : 0} stroke="none" isAnimationActive={false} onClick={(stage) => setSelectedStage(stage.label)} onMouseMove={(stage, _index, event) => moveTimingTooltip(stage, event)} onMouseLeave={() => setTooltipVisible(false)} style={{ cursor: "pointer" }}>
-                  {slices.map((stage) => <Cell key={stage.label} fill={stage.color} className="transition-[transform,filter] duration-200 ease-out hover:-translate-y-0.5 hover:brightness-110 motion-reduce:transition-none motion-reduce:hover:translate-y-0" />)}
+                <Pie data={slices} dataKey="average" nameKey="label" cx="50%" cy="50%" innerRadius="64%" outerRadius="85%" cornerRadius={6} paddingAngle={slices.length > 1 ? 3 : 0} stroke="none" isAnimationActive={!reducedMotion} animationDuration={1100} animationEasing="ease-out" onClick={(stage) => setSelectedStage((current) => current === stage.label ? null : stage.label)} onMouseEnter={(stage, _index, event) => moveTimingTooltip(stage, event)} onMouseLeave={() => setTooltipVisible(false)} style={{ cursor: "pointer" }}>
+                  {slices.map((stage) => <Cell key={stage.label} fill={stage.color} className={`timing-slice ${activeStage?.label === stage.label ? "is-active" : ""}`} style={{ "--stage-color": stage.color, opacity: activeStage && activeStage.label !== stage.label ? 0.35 : 1 }} />)}
                 </Pie>
               </PieChart>
             </ResponsiveContainer>
             <div dir="rtl" className="pointer-events-none absolute left-0 top-0 flex h-64 w-64 flex-col items-center justify-center text-center">
-              <span className="text-lg font-bold tabular-nums">{formatDuration(selected ? selected.average : total)}</span>
-              <span className="mt-1 max-w-[140px] text-[10px] text-neutral-500 dark:text-neutral-400">{selected ? `میانگین ${selected.label}` : "مجموع میانگین زمان مراحل"}</span>
+              <div key={activeStage?.label || "total"} className="timing-center">
+                <span className="mb-2 block text-[10px] text-neutral-400">{activeStage ? "میانگین زمان بررسی" : "زمان کل مراحل"}</span>
+                <span className="text-lg font-bold tabular-nums" style={{ color: activeStage?.color }}>{formatDuration(activeStage ? activeStage.average : total)}</span>
+                <span className="mt-2 block max-w-[140px] text-[10px] leading-5 text-neutral-500 dark:text-neutral-400">{activeStage ? activeStage.label : "مجموع میانگین زمان مراحل"}</span>
+              </div>
             </div>
           </div>
           {hoveredStage && createPortal(
-            <div dir="rtl" className={`pointer-events-none fixed left-0 top-0 z-50 w-[200px] rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-900 transition-[transform,opacity] duration-150 ease-out motion-reduce:transition-none dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100 ${tooltipVisible ? "opacity-100" : "opacity-0"}`} style={{ transform: `translate3d(${tooltipPosition.x}px, ${tooltipPosition.y}px, 0)` }}>
-              <span className="block font-bold">{hoveredStage.label}</span>
-              <span className="mt-1 block">میانگین: {formatDuration(hoveredStage.average)}</span>
-              <span className="mt-1 block">بیشترین: {formatDuration(hoveredStage.maximum)}</span>
-              <span className="mt-1 block">سهم: {faNumber(Math.round(hoveredStage.share))}٪</span>
+            <div dir="rtl" id="financial-timing-tooltip" role="tooltip" aria-hidden={!tooltipVisible} className="timing-tooltip pointer-events-none fixed left-0 top-0 z-50 w-[264px] max-w-[calc(100vw-24px)] text-xs text-neutral-900 dark:text-neutral-100" data-visible={tooltipVisible} style={{ left: tooltipPosition.x, top: tooltipPosition.y, "--stage-color": hoveredStage.color }}>
+              <div className="timing-tooltip-surface rounded-2xl border border-neutral-200 bg-white/95 p-4 dark:border-neutral-700 dark:bg-neutral-900/95">
+                <div className="mb-3 flex items-center gap-2 border-b border-neutral-100 pb-3 dark:border-neutral-800">
+                  <span className="timing-stage-dot h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: hoveredStage.color }} />
+                  <span className="font-bold">{hoveredStage.label}</span>
+                </div>
+                <div className="flex items-center justify-between gap-2"><span className="text-neutral-500 dark:text-neutral-400">میانگین بررسی</span><strong style={{ color: hoveredStage.color }}>{formatDuration(hoveredStage.average)}</strong></div>
+                <div className="mt-3 flex items-center justify-between gap-2"><span className="text-neutral-500 dark:text-neutral-400">بیشترین زمان</span><strong>{formatDuration(hoveredStage.maximum)}</strong></div>
+                <div className="mt-3 flex items-center justify-between text-[10px] text-neutral-500 dark:text-neutral-400"><span>{faNumber(hoveredStage.count)} درخواست بررسی‌شده</span><strong style={{ color: hoveredStage.color }}>{faNumber(Math.round(hoveredStage.share))}٪ از زمان کل</strong></div>
+                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-neutral-100 dark:bg-neutral-800"><div key={hoveredStage.label} className="timing-share-bar h-full rounded-full" style={{ width: `${hoveredStage.share}%`, backgroundColor: hoveredStage.color }} /></div>
+              </div>
             </div>, document.body,
           )}
           <div className="w-full max-w-md space-y-1 sm:min-w-0 sm:pt-10">
             {chartValues.map((stage) => (
-              <button type="button" key={stage.label} onClick={() => setSelectedStage(stage.label)} aria-pressed={selectedStage === stage.label} className="flex w-full items-center justify-between gap-3 rounded-lg px-2 py-2 text-right text-xs hover:bg-neutral-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-neutral-400 dark:hover:bg-white/[0.045]">
+              <button type="button" key={stage.label} onClick={() => setSelectedStage((current) => current === stage.label ? null : stage.label)} onMouseEnter={(event) => moveTimingTooltip(stage, event)} onMouseLeave={() => setTooltipVisible(false)} onFocus={(event) => moveTimingTooltip(stage, event)} onBlur={() => setTooltipVisible(false)} aria-describedby={tooltipVisible && hoveredStage?.label === stage.label ? "financial-timing-tooltip" : undefined} aria-pressed={selectedStage === stage.label} data-active={activeStage?.label === stage.label} style={{ "--stage-color": stage.color }} className="timing-stage-row flex w-full items-center justify-between gap-3 rounded-xl px-3 py-3 text-right text-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-neutral-400">
                 <span className="flex min-w-0 items-center gap-2 font-semibold">
                   <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: stage.color }} />
                   {stage.label}
