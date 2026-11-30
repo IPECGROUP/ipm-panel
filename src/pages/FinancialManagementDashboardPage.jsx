@@ -4,9 +4,12 @@ import { Link } from "react-router-dom";
 import {
   Bar,
   CartesianGrid,
+  Cell,
   ComposedChart,
   Legend,
   Line,
+  Pie,
+  PieChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -352,47 +355,67 @@ function TimingPanel({ timings }) {
       : null,
     maximum: timings[index]?.length ? Math.max(...timings[index]) : null,
   }));
+  const colors = ["#0ea5e9", "#f59e0b", "#8b5cf6", "#10b981"];
+  const total = values.reduce((sum, stage) => sum + (stage.average ?? 0), 0);
+  const chartValues = values.map((stage, index) => ({
+    ...stage,
+    color: colors[index],
+    share: total > 0 ? ((stage.average ?? 0) / total) * 100 : 0,
+  }));
+  const slices = chartValues.filter((stage) => stage.average > 0);
   return (
     <Card className="min-h-[410px] rounded-2xl border-neutral-200 p-4 shadow-none dark:border-neutral-800">
       <div className="mb-4">
         <span className="block text-sm font-bold">
-          مدت زمان بررسی درخواست‌ها
+          ??? ???? ????? ??????????
         </span>
         <span className="mt-1 block text-[11px] text-neutral-500 dark:text-neutral-400">
-          بر اساس زمان ثبت‌شده در گردش‌کار درخواست‌های عادی
+          ?? ???? ???? ??????? ?? ???????? ??????????? ????
         </span>
       </div>
-      <div className="grid gap-2 sm:grid-cols-2">
-        {values.map((stage, index) => (
-          <div
-            key={stage.label}
-            className="rounded-xl bg-neutral-50 p-3 dark:bg-white/[0.045]"
-          >
-            <span className="flex items-center gap-2 text-xs font-semibold">
-              <span
-                className={`h-2.5 w-2.5 rounded-full ${["bg-sky-500", "bg-amber-500", "bg-violet-500", "bg-emerald-500"][index]}`}
-              />
-              {stage.label}
-            </span>
-            <div className="mt-3 flex items-end justify-between gap-2">
-              <span className="text-[11px] text-neutral-500 dark:text-neutral-400">
-                میانگین
-              </span>
-              <span className="text-sm font-bold tabular-nums">
-                {formatDuration(stage.average)}
-              </span>
-            </div>
-            <div className="mt-2 flex items-end justify-between gap-2 border-t border-black/[0.06] pt-2 dark:border-white/[0.08]">
-              <span className="text-[11px] text-neutral-500 dark:text-neutral-400">
-                بیشترین
-              </span>
-              <span className="text-sm font-bold tabular-nums">
-                {formatDuration(stage.maximum)}
-              </span>
+      {total > 0 ? (
+        <div className="flex flex-col items-center gap-4 sm:flex-row sm:gap-8">
+          <div className="relative h-64 w-64 shrink-0" dir="ltr">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie data={slices} dataKey="average" nameKey="label" cx="50%" cy="50%" innerRadius="64%" outerRadius="88%" paddingAngle={slices.length > 1 ? 1 : 0} stroke="none" isAnimationActive={false}>
+                  {slices.map((stage) => <Cell key={stage.label} fill={stage.color} />)}
+                </Pie>
+                <Tooltip wrapperStyle={{ outline: "none", pointerEvents: "none" }} content={({ active, payload }) => {
+                  const stage = payload?.[0]?.payload;
+                  return active && stage ? (
+                    <div dir="rtl" className="rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-900 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100">
+                      <span className="block font-bold">{stage.label}</span>
+                      <span className="mt-1 block">???????: {formatDuration(stage.average)}</span>
+                      <span className="mt-1 block">???????: {formatDuration(stage.maximum)}</span>
+                      <span className="mt-1 block">???: {faNumber(Math.round(stage.share))}?</span>
+                    </div>
+                  ) : null;
+                }} />
+              </PieChart>
+            </ResponsiveContainer>
+            <div dir="rtl" className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+              <span className="text-lg font-bold tabular-nums">{formatDuration(total)}</span>
+              <span className="mt-1 text-[10px] text-neutral-500 dark:text-neutral-400">????? ??????? ???? ?????</span>
             </div>
           </div>
-        ))}
-      </div>
+          <div className="w-full space-y-1 sm:min-w-0 sm:flex-1">
+            {chartValues.map((stage) => (
+              <div key={stage.label} className="flex items-center justify-between gap-3 rounded-lg px-2 py-2 text-xs">
+                <span className="flex min-w-0 items-center gap-2 font-semibold">
+                  <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: stage.color }} />
+                  {stage.label}
+                </span>
+                <span className="shrink-0 font-bold tabular-nums" style={{ color: stage.color }}>{faNumber(Math.round(stage.share))}?</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <div className="flex min-h-[240px] items-center justify-center text-sm text-neutral-500 dark:text-neutral-400">
+          ???????? ???? ????? ???? ?????.
+        </div>
+      )}
     </Card>
   );
 }
