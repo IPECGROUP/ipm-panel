@@ -196,6 +196,18 @@ function requestMetrics(items, kind) {
 }
 
 function RequestStatsPanel({ title, subtitle, metrics, labels, embedded = false }) {
+  const [activeIndex, setActiveIndex] = useState(null);
+  const [tooltipPosition, setTooltipPosition] = useState({ x: 0, y: 0 });
+  const tooltipId = React.useId();
+  useEffect(() => {
+    const hide = () => setActiveIndex(null);
+    window.addEventListener("scroll", hide, true);
+    window.addEventListener("resize", hide);
+    return () => {
+      window.removeEventListener("scroll", hide, true);
+      window.removeEventListener("resize", hide);
+    };
+  }, []);
   const colors = ["#64748b", "#3b82f6", "#f59e0b", "#22c55e", "#ef4444"];
   const values = [
     metrics.total,
@@ -209,28 +221,35 @@ function RequestStatsPanel({ title, subtitle, metrics, labels, embedded = false 
     (sum, value) => sum + Number(value || 0),
     0,
   );
-  let cursor = 0;
-  const innerChart = chartTotal
-    ? `conic-gradient(${chartValues
-        .map((value, index) => {
-          const next = cursor + (Number(value || 0) / chartTotal) * 360;
-          const segment = `${colors[index + 1]} ${cursor}deg ${next}deg`;
-          cursor = next;
-          return segment;
-        })
-        .join(", ")})`
-    : "conic-gradient(#e5e7eb 0deg 360deg)";
   const completedShare = values[0]
-    ? Math.min(360, (Number(values[4] || 0) / Number(values[0])) * 360)
+    ? Math.min(100, (Number(values[4] || 0) / Number(values[0])) * 100)
     : 0;
-  const outerChart = completedShare
-    ? `conic-gradient(${colors[4]} 0deg ${completedShare}deg, #e5e7eb ${completedShare}deg 360deg)`
-    : "conic-gradient(#e5e7eb 0deg 360deg)";
+  const showDetails = (index, event) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const width = Math.min(248, window.innerWidth - 24);
+    const height = 150;
+    setTooltipPosition({
+      x: Math.max(12, Math.min(rect.left + rect.width / 2 - width / 2, window.innerWidth - width - 12)),
+      y: Math.max(12, rect.top > height + 24 ? rect.top - height - 12 : Math.min(rect.bottom + 12, window.innerHeight - height - 12)),
+    });
+    setActiveIndex(index);
+  };
+  const ringEvents = (index) => ({
+    onMouseEnter: (event) => showDetails(index, event),
+    onMouseLeave: () => setActiveIndex(null),
+    onFocus: (event) => showDetails(index, event),
+    onBlur: () => setActiveIndex(null),
+    onPointerDown: (event) => showDetails(index, event),
+    onKeyDown: (event) => { if (event.key === "Escape") setActiveIndex(null); },
+    tabIndex: 0,
+    "aria-label": `${labels[index]}: ${faNumber(values[index])}`,
+    "aria-describedby": activeIndex === index ? tooltipId : undefined,
+  });
   const PanelContainer = embedded ? "section" : Card;
   return (
     <PanelContainer className={embedded
-      ? "min-w-0 border-b border-black/10 py-3 last:border-b-0 last:pb-0 dark:border-white/10"
-      : "min-h-[280px] rounded-2xl border-neutral-200 p-4 shadow-none dark:border-neutral-800"}>
+      ? "request-stats-panel min-w-0 border-b border-black/10 py-3 last:border-b-0 last:pb-0 dark:border-white/10"
+      : "request-stats-panel min-h-[280px] rounded-2xl border-neutral-200 p-4 shadow-none dark:border-neutral-800"}>
       <div className={embedded ? "mb-3" : "mb-4"}>
         <span className="block text-sm font-bold">{title}</span>
         <span className="mt-1 block text-[11px] text-neutral-500 dark:text-neutral-400">
@@ -245,7 +264,10 @@ function RequestStatsPanel({ title, subtitle, metrics, labels, embedded = false 
             return (
               <div
                 key={label}
-                className={`flex items-center justify-between gap-2 rounded-lg px-2 ${embedded ? "py-1" : "py-1.5"} text-xs`}
+                {...ringEvents(index)}
+                data-active={activeIndex === index}
+                style={{ "--status-color": colors[index], "--status-share": `${Math.min(100, share)}%`, "--row-delay": `${index * 45}ms` }}
+                className={`request-status-row flex items-center justify-between gap-2 rounded-lg px-2 ${embedded ? "py-1" : "py-1.5"} text-xs`}
               >
                 <span className="flex min-w-0 items-center gap-2 text-neutral-600 dark:text-neutral-300">
                   <span
@@ -264,27 +286,33 @@ function RequestStatsPanel({ title, subtitle, metrics, labels, embedded = false 
             );
           })}
         </div>
-        <div
-          className={`relative grid ${embedded ? "h-28 w-28" : "h-36 w-36"} shrink-0 place-items-center rounded-full p-1.5`}
-          style={{ background: outerChart }}
-        >
-          <div
-            className="grid h-full w-full place-items-center rounded-full"
-            style={{ background: innerChart }}
-          >
-            <div className={`grid ${embedded ? "h-[68px] w-[68px]" : "h-[88px] w-[88px]"} place-items-center rounded-full bg-white text-center shadow-inner dark:bg-neutral-900`}>
-              <span>
-                <span className="block text-2xl font-bold leading-none tabular-nums">
-                  {faNumber(values[0])}
-                </span>
-                <span className="mt-1 block text-[10px] text-neutral-500 dark:text-neutral-400">
-                  درخواست
-                </span>
-              </span>
-            </div>
+        <div className={`request-status-chart relative grid ${embedded ? "h-28 w-28" : "h-36 w-36"} shrink-0 place-items-center rounded-full`}>
+          <svg viewBox="0 0 100 100" className="absolute inset-0 h-full w-full overflow-visible" role="group" aria-label={`نمودار ${title}`}>
+            <circle cx="50" cy="50" r="46" fill="none" strokeWidth="3.5" className="request-ring-track" />
+            <circle cx="50" cy="50" r="37" fill="none" strokeWidth="10" className="request-ring-track" />
+            {chartValues.map((value, index) => {
+              const share = chartTotal ? Number(value || 0) / chartTotal * 100 : 0;
+              const offset = chartTotal ? chartValues.slice(0, index).reduce((sum, item) => sum + Number(item || 0), 0) / chartTotal * 100 : 0;
+              return share > 0 && <circle key={labels[index + 1]} {...ringEvents(index + 1)} cx="50" cy="50" r="37" pathLength="100" fill="none" stroke={colors[index + 1]} strokeWidth={activeIndex === index + 1 ? 12 : 10} strokeDasharray={`${share} ${100 - share}`} strokeDashoffset={-offset} transform="rotate(-90 50 50)" className="request-ring-segment" style={{ opacity: activeIndex != null && activeIndex !== 0 && activeIndex !== index + 1 ? 0.3 : 1, "--status-color": colors[index + 1] }} />;
+            })}
+            {completedShare > 0 && <circle {...ringEvents(4)} cx="50" cy="50" r="46" pathLength="100" fill="none" stroke={colors[4]} strokeWidth={activeIndex === 4 ? 5 : 3.5} strokeDasharray={`${completedShare} ${100 - completedShare}`} transform="rotate(-90 50 50)" className="request-ring-segment" style={{ opacity: activeIndex != null && activeIndex !== 0 && activeIndex !== 4 ? 0.3 : 1, "--status-color": colors[4] }} />}
+          </svg>
+          <div className={`pointer-events-none relative grid ${embedded ? "h-[66px] w-[66px]" : "h-[85px] w-[85px]"} place-items-center rounded-full bg-white text-center shadow-inner dark:bg-neutral-900`}>
+            <span key={activeIndex ?? "total"} className="request-status-center">
+              <span className="block text-2xl font-bold leading-none tabular-nums" style={{ color: activeIndex != null ? colors[activeIndex] : undefined }}>{faNumber(values[activeIndex ?? 0])}</span>
+              <span className="mt-1 block max-w-[60px] truncate text-[9px] text-neutral-500 dark:text-neutral-400">{activeIndex != null ? labels[activeIndex] : "درخواست"}</span>
+            </span>
           </div>
         </div>
       </div>
+      {activeIndex != null && createPortal(
+        <div id={tooltipId} role="tooltip" dir="rtl" className="tenkhah-person-tooltip pointer-events-none fixed z-50 w-[248px] max-w-[calc(100vw-24px)] rounded-2xl border border-neutral-200 bg-white/95 p-4 text-xs text-neutral-900 dark:border-neutral-700 dark:bg-neutral-900/95 dark:text-neutral-100" style={{ left: tooltipPosition.x, top: tooltipPosition.y, "--person-color": colors[activeIndex] }}>
+          <span className="mb-1 block text-[10px] text-neutral-500 dark:text-neutral-400">{title}</span>
+          <strong className="block">{labels[activeIndex]}</strong>
+          <div className="mt-3 flex items-center justify-between"><span>{faNumber(values[activeIndex])} درخواست</span><strong style={{ color: colors[activeIndex] }}>{faNumber(values[0] ? Math.round(values[activeIndex] / values[0] * 100) : 0)}٪ از کل</strong></div>
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-neutral-100 dark:bg-neutral-800"><div key={activeIndex} className="tenkhah-person-progress h-full rounded-full" style={{ width: `${values[0] ? Math.min(100, values[activeIndex] / values[0] * 100) : 0}%`, backgroundColor: colors[activeIndex] }} /></div>
+        </div>, document.body,
+      )}
     </PanelContainer>
   );
 }
@@ -774,7 +802,7 @@ function TenkhahRankingPanel({
   }));
   const total = chartRows.reduce((sum, person) => sum + person.count, 0);
   return (
-    <Card className="min-h-[330px] rounded-2xl border-neutral-200 p-4 shadow-none dark:border-neutral-800">
+    <Card className="tenkhah-summary-card min-h-[330px] rounded-2xl border-neutral-200 p-4 shadow-none dark:border-neutral-800" style={{ "--panel-accent": valueKey === "unregistered" ? "#f59e0b" : "#8b5cf6", "--panel-delay": valueKey === "unregistered" ? "80ms" : "160ms" }}>
       <div className="mb-4">
         <span className="block text-sm font-bold">{title}</span>
         <span className="mt-1 block text-[11px] text-neutral-500 dark:text-neutral-400">
@@ -790,6 +818,7 @@ function TenkhahRankingPanel({
           showValues={false}
           large
           uniformRows
+          enhanced
           empty="موردی برای نمایش وجود ندارد."
           onRowAction={detailItemsKey && onShowRequests ? (person) => onShowRequests({
             title: `درخواست‌های تنخواه ${person.name}`,
@@ -1063,7 +1092,7 @@ function FinancialReportPanel({ normalRequests, tenkhahRequests, projects, userI
 
 function ReceivedTenkhahPanel({ rows }) {
   const total = rows.reduce((sum, row) => sum + row.received, 0);
-  return <Card className="min-h-[350px] rounded-2xl border-neutral-200 p-4 shadow-none dark:border-neutral-800"><div className="mb-4"><span className="block text-sm font-bold">کل تنخواه‌های دریافت‌شده</span><span className="mt-1 block text-[11px] text-neutral-500 dark:text-neutral-400">سهم هر فرد از کل تنخواه‌های دریافت‌شده</span></div><div className="mx-auto w-full max-w-[480px]"><ShareChart rows={rows.map((row) => ({ id: row.key, name: row.beneficiary, count: row.received }))} total={total} totalLabel="کل تنخواه‌های دریافت‌شده" unit="ریال" showValues={false} large empty={"تنخواه دریافت‌شده‌ای وجود ندارد."} /></div></Card>;
+  return <Card className="tenkhah-summary-card min-h-[350px] rounded-2xl border-neutral-200 p-4 shadow-none dark:border-neutral-800" style={{ "--panel-accent": "#0ea5e9", "--panel-delay": "0ms" }}><div className="mb-4"><span className="block text-sm font-bold">کل تنخواه‌های دریافت‌شده</span><span className="mt-1 block text-[11px] text-neutral-500 dark:text-neutral-400">سهم هر فرد از کل تنخواه‌های دریافت‌شده</span></div><div className="mx-auto w-full max-w-[480px]"><ShareChart rows={rows.map((row) => ({ id: row.key, name: row.beneficiary, count: row.received }))} total={total} totalLabel="کل تنخواه‌های دریافت‌شده" unit="ریال" showValues={false} large enhanced empty={"تنخواه دریافت‌شده‌ای وجود ندارد."} /></div></Card>;
 }
 
 function EmptyPanel() {

@@ -67,10 +67,202 @@
   to { transform: scaleX(1); }
 }
 
+.tenkhah-summary-card {
+  position: relative;
+  min-width: 0;
+  isolation: isolate;
+  animation: tenkhah-card-enter 650ms cubic-bezier(.22, 1, .36, 1) var(--panel-delay, 0ms) backwards;
+  transition: border-color 300ms ease, box-shadow 350ms ease, transform 350ms cubic-bezier(.22, 1, .36, 1);
+}
+
+.tenkhah-summary-card::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background: radial-gradient(ellipse at 100% 0%, color-mix(in srgb, var(--panel-accent) 7%, transparent), transparent 60%);
+}
+
+.tenkhah-summary-card::after {
+  content: "";
+  position: absolute;
+  top: -1px;
+  right: 24px;
+  left: 24px;
+  height: 2px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--panel-accent), transparent);
+  opacity: .45;
+  transition: opacity 300ms ease;
+}
+
+.tenkhah-summary-card:hover {
+  transform: translateY(-3px);
+  border-color: color-mix(in srgb, var(--panel-accent) 30%, transparent);
+  box-shadow: 0 16px 36px -24px color-mix(in srgb, var(--panel-accent) 40%, transparent);
+}
+
+.tenkhah-summary-card:hover::after { opacity: .9; }
+
+.tenkhah-summary-card .tenkhah-chart-total {
+  border: 1px solid color-mix(in srgb, var(--panel-accent) 14%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--panel-accent) 6%, transparent);
+  padding: 12px 8px;
+  line-height: 1.8;
+  font-variant-numeric: tabular-nums;
+}
+
+.tenkhah-share-svg {
+  animation: tenkhah-chart-enter 850ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+.tenkhah-share-slice {
+  transition: transform 350ms cubic-bezier(.22, 1, .36, 1), opacity 250ms ease, filter 300ms ease !important;
+  outline: none;
+}
+
+.tenkhah-share-slice:focus-visible {
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-dasharray: 4 3;
+}
+
+.tenkhah-person-row {
+  position: relative;
+  border: 1px solid transparent;
+  animation: tenkhah-row-enter 450ms ease var(--row-delay, 0ms) both;
+  transition: background-color 250ms ease, border-color 250ms ease, transform 300ms cubic-bezier(.22, 1, .36, 1);
+}
+
+.tenkhah-person-row[data-active="true"] {
+  background: color-mix(in srgb, var(--person-color) 9%, transparent);
+  border-color: color-mix(in srgb, var(--person-color) 25%, transparent);
+  transform: translateX(-2px);
+}
+
+.tenkhah-person-row:focus-visible {
+  outline: 2px solid var(--person-color);
+  outline-offset: 2px;
+}
+
+.tenkhah-person-row button {
+  transition: background-color 200ms ease, transform 250ms ease;
+}
+
+.tenkhah-person-row button:hover { transform: scale(1.12); }
+
+.tenkhah-person-tooltip {
+  border-top: 3px solid var(--person-color);
+  box-shadow: 0 16px 40px -12px rgb(15 23 42 / 25%);
+  backdrop-filter: blur(16px);
+  animation: tenkhah-tooltip-enter 220ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+.tenkhah-person-progress {
+  transform-origin: right;
+  animation: timing-share-enter 600ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+@keyframes tenkhah-card-enter {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes tenkhah-chart-enter {
+  from { opacity: 0; transform: scale(.94); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes tenkhah-row-enter {
+  from { opacity: 0; translate: 6px 0; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+@keyframes tenkhah-tooltip-enter {
+  from { opacity: 0; transform: translateY(6px) scale(.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.request-stats-panel {
+  animation: tenkhah-card-enter 600ms cubic-bezier(.22, 1, .36, 1) backwards;
+}
+
+.request-status-row {
+  position: relative;
+  isolation: isolate;
+  border: 1px solid transparent;
+  outline-offset: 2px;
+  animation: tenkhah-row-enter 450ms ease var(--row-delay, 0ms) backwards;
+  transition: border-color 240ms ease, background-color 240ms ease, transform 280ms ease;
+}
+
+.request-status-row::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 auto;
+  z-index: -1;
+  width: var(--status-share);
+  border-radius: inherit;
+  background: var(--status-color);
+  opacity: .035;
+  transition: width 650ms cubic-bezier(.22, 1, .36, 1), opacity 240ms ease;
+}
+
+.request-status-row[data-active="true"] {
+  background: color-mix(in srgb, var(--status-color) 6%, transparent);
+  border-color: color-mix(in srgb, var(--status-color) 22%, transparent);
+  transform: translateX(-2px);
+}
+
+.request-status-row[data-active="true"]::before { opacity: .09; }
+.request-status-row:focus-visible { outline: 2px solid var(--status-color); }
+
+.request-status-chart {
+  background: radial-gradient(circle, transparent 58%, rgb(148 163 184 / 5%) 60%, transparent 74%);
+}
+
+.request-ring-segment {
+  cursor: pointer;
+  outline: none;
+  animation: request-ring-draw 1000ms cubic-bezier(.22, 1, .36, 1) backwards;
+  transition: stroke-width 300ms cubic-bezier(.22, 1, .36, 1), opacity 220ms ease, filter 250ms ease;
+}
+
+.request-ring-segment:hover, .request-ring-segment:focus-visible {
+  filter: drop-shadow(0 1px 2px color-mix(in srgb, var(--status-color) 40%, transparent));
+}
+
+.request-ring-segment:focus-visible { stroke-width: 13; }
+.request-ring-track { stroke: rgb(148 163 184 / 18%); }
+.request-status-center { animation: timing-center-enter 250ms ease backwards; }
+
+@keyframes request-ring-draw {
+  from { stroke-dasharray: 0 100; opacity: 0; }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .request-stats-panel, .request-status-row, .request-status-row::before,
+  .request-ring-segment, .request-status-center {
+    animation: none;
+    transition: none;
+  }
+  .request-status-row[data-active="true"] { transform: none; }
   .timing-panel, .timing-slice, .timing-stage-row, .timing-tooltip {
     transition: none;
   }
   .timing-center, .timing-share-bar { animation: none; }
   .timing-slice.is-active, .timing-stage-row[data-active="true"] { transform: none; }
+  .tenkhah-summary-card, .tenkhah-summary-card::after,
+  .tenkhah-share-svg, .tenkhah-share-svg *, .tenkhah-person-row,
+  .tenkhah-person-row button, .tenkhah-person-tooltip, .tenkhah-person-progress {
+    animation: none !important;
+    transition: none !important;
+  }
+  .tenkhah-summary-card:hover, .tenkhah-share-slice,
+  .tenkhah-person-row[data-active="true"], .tenkhah-person-row button:hover {
+    transform: none !important;
+  }
 }
