@@ -341,6 +341,7 @@ function formatDuration(milliseconds) {
 }
 
 function TimingPanel({ timings }) {
+  const [selectedStage, setSelectedStage] = useState(null);
   const stages = [
     "برنامه‌ریزی و کنترل پروژه",
     "مدیر پروژه",
@@ -363,14 +364,15 @@ function TimingPanel({ timings }) {
     share: total > 0 ? ((stage.average ?? 0) / total) * 100 : 0,
   }));
   const slices = chartValues.filter((stage) => stage.average > 0);
+  const selected = chartValues.find((stage) => stage.label === selectedStage);
   return (
     <Card className="min-h-[410px] rounded-2xl border-neutral-200 p-4 shadow-none dark:border-neutral-800">
       <div className="mb-4">
         <span className="block text-sm font-bold">
-          ??? ???? ????? ??????????
+          مدت زمان بررسی درخواست‌ها
         </span>
         <span className="mt-1 block text-[11px] text-neutral-500 dark:text-neutral-400">
-          ?? ???? ???? ??????? ?? ???????? ??????????? ????
+          بر اساس زمان ثبت‌شده در گردش‌کار درخواست‌های عادی
         </span>
       </div>
       {total > 0 ? (
@@ -378,7 +380,7 @@ function TimingPanel({ timings }) {
           <div className="relative h-64 w-64 shrink-0" dir="ltr">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
-                <Pie data={slices} dataKey="average" nameKey="label" cx="50%" cy="50%" innerRadius="64%" outerRadius="88%" paddingAngle={slices.length > 1 ? 1 : 0} stroke="none" isAnimationActive={false}>
+                <Pie data={slices} dataKey="average" nameKey="label" cx="50%" cy="50%" innerRadius="64%" outerRadius="88%" paddingAngle={slices.length > 1 ? 1 : 0} stroke="none" isAnimationActive={false} onClick={(stage) => setSelectedStage(stage.label)} style={{ cursor: "pointer" }}>
                   {slices.map((stage) => <Cell key={stage.label} fill={stage.color} />)}
                 </Pie>
                 <Tooltip wrapperStyle={{ outline: "none", pointerEvents: "none" }} content={({ active, payload }) => {
@@ -386,34 +388,34 @@ function TimingPanel({ timings }) {
                   return active && stage ? (
                     <div dir="rtl" className="rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-900 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100">
                       <span className="block font-bold">{stage.label}</span>
-                      <span className="mt-1 block">???????: {formatDuration(stage.average)}</span>
-                      <span className="mt-1 block">???????: {formatDuration(stage.maximum)}</span>
-                      <span className="mt-1 block">???: {faNumber(Math.round(stage.share))}?</span>
+                      <span className="mt-1 block">میانگین: {formatDuration(stage.average)}</span>
+                      <span className="mt-1 block">بیشترین: {formatDuration(stage.maximum)}</span>
+                      <span className="mt-1 block">سهم: {faNumber(Math.round(stage.share))}٪</span>
                     </div>
                   ) : null;
                 }} />
               </PieChart>
             </ResponsiveContainer>
             <div dir="rtl" className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-              <span className="text-lg font-bold tabular-nums">{formatDuration(total)}</span>
-              <span className="mt-1 text-[10px] text-neutral-500 dark:text-neutral-400">????? ??????? ???? ?????</span>
+              <span className="text-lg font-bold tabular-nums">{formatDuration(selected ? selected.average : total)}</span>
+              <span className="mt-1 max-w-[140px] text-[10px] text-neutral-500 dark:text-neutral-400">{selected ? `میانگین ${selected.label}` : "مجموع میانگین زمان مراحل"}</span>
             </div>
           </div>
           <div className="w-full space-y-1 sm:min-w-0 sm:flex-1">
             {chartValues.map((stage) => (
-              <div key={stage.label} className="flex items-center justify-between gap-3 rounded-lg px-2 py-2 text-xs">
+              <button type="button" key={stage.label} onClick={() => setSelectedStage(stage.label)} aria-pressed={selectedStage === stage.label} className="flex w-full items-center justify-between gap-3 rounded-lg px-2 py-2 text-right text-xs hover:bg-neutral-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-neutral-400 dark:hover:bg-white/[0.045]">
                 <span className="flex min-w-0 items-center gap-2 font-semibold">
                   <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: stage.color }} />
                   {stage.label}
                 </span>
-                <span className="shrink-0 font-bold tabular-nums" style={{ color: stage.color }}>{faNumber(Math.round(stage.share))}?</span>
-              </div>
+                <span className="shrink-0 font-bold tabular-nums" style={{ color: stage.color }}>{faNumber(Math.round(stage.share))}٪</span>
+              </button>
             ))}
           </div>
         </div>
       ) : (
         <div className="flex min-h-[240px] items-center justify-center text-sm text-neutral-500 dark:text-neutral-400">
-          ???????? ???? ????? ???? ?????.
+          اطلاعاتی برای نمایش وجود ندارد.
         </div>
       )}
     </Card>
