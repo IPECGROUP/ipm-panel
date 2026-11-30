@@ -376,14 +376,14 @@ function TimingPanel({ timings }) {
         </span>
       </div>
       {total > 0 ? (
-        <div className="flex flex-col items-center gap-4 sm:flex-row sm:gap-8">
-          <div className="relative h-64 w-64 shrink-0" dir="ltr">
-            <ResponsiveContainer width="100%" height="100%">
+        <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-start sm:gap-6">
+          <div className="relative h-[350px] w-64 shrink-0" dir="ltr">
+            <ResponsiveContainer width="100%" height={256}>
               <PieChart>
                 <Pie data={slices} dataKey="average" nameKey="label" cx="50%" cy="50%" innerRadius="64%" outerRadius="88%" paddingAngle={slices.length > 1 ? 1 : 0} stroke="none" isAnimationActive={false} onClick={(stage) => setSelectedStage(stage.label)} style={{ cursor: "pointer" }}>
-                  {slices.map((stage) => <Cell key={stage.label} fill={stage.color} />)}
+                  {slices.map((stage) => <Cell key={stage.label} fill={stage.color} className="transition-transform duration-200 hover:scale-105 motion-reduce:transition-none motion-reduce:hover:scale-100" style={{ transformBox: "fill-box", transformOrigin: "center" }} />)}
                 </Pie>
-                <Tooltip wrapperStyle={{ outline: "none", pointerEvents: "none" }} content={({ active, payload }) => {
+                <Tooltip position={{ x: 0, y: 260 }} allowEscapeViewBox={{ x: true, y: true }} wrapperStyle={{ outline: "none", pointerEvents: "none", zIndex: 10 }} content={({ active, payload }) => {
                   const stage = payload?.[0]?.payload;
                   return active && stage ? (
                     <div dir="rtl" className="rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-900 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100">
@@ -396,12 +396,12 @@ function TimingPanel({ timings }) {
                 }} />
               </PieChart>
             </ResponsiveContainer>
-            <div dir="rtl" className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+            <div dir="rtl" className="pointer-events-none absolute left-0 top-0 flex h-64 w-64 flex-col items-center justify-center text-center">
               <span className="text-lg font-bold tabular-nums">{formatDuration(selected ? selected.average : total)}</span>
               <span className="mt-1 max-w-[140px] text-[10px] text-neutral-500 dark:text-neutral-400">{selected ? `میانگین ${selected.label}` : "مجموع میانگین زمان مراحل"}</span>
             </div>
           </div>
-          <div className="w-full space-y-1 sm:min-w-0 sm:flex-1">
+          <div className="w-full max-w-md space-y-1 sm:min-w-0 sm:pt-10">
             {chartValues.map((stage) => (
               <button type="button" key={stage.label} onClick={() => setSelectedStage(stage.label)} aria-pressed={selectedStage === stage.label} className="flex w-full items-center justify-between gap-3 rounded-lg px-2 py-2 text-right text-xs hover:bg-neutral-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-neutral-400 dark:hover:bg-white/[0.045]">
                 <span className="flex min-w-0 items-center gap-2 font-semibold">
