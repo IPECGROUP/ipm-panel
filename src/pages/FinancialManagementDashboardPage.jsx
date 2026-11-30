@@ -381,7 +381,7 @@ function TimingPanel({ timings }) {
             <ResponsiveContainer width="100%" height={256}>
               <PieChart>
                 <Pie data={slices} dataKey="average" nameKey="label" cx="50%" cy="50%" innerRadius="64%" outerRadius="88%" paddingAngle={slices.length > 1 ? 1 : 0} stroke="none" isAnimationActive={false} onClick={(stage) => setSelectedStage(stage.label)} style={{ cursor: "pointer" }}>
-                  {slices.map((stage) => <Cell key={stage.label} fill={stage.color} className="transition-transform duration-200 hover:scale-105 motion-reduce:transition-none motion-reduce:hover:scale-100" style={{ transformBox: "fill-box", transformOrigin: "center" }} />)}
+                  {slices.map((stage) => <Cell key={stage.label} fill={stage.color} className="transition-transform duration-300 ease-out hover:scale-[1.015] motion-reduce:transition-none motion-reduce:hover:scale-100" style={{ transformBox: "fill-box", transformOrigin: "center" }} />)}
                 </Pie>
                 <Tooltip position={{ x: 0, y: 260 }} allowEscapeViewBox={{ x: true, y: true }} wrapperStyle={{ outline: "none", pointerEvents: "none", zIndex: 10 }} content={({ active, payload }) => {
                   const stage = payload?.[0]?.payload;
@@ -1422,7 +1422,7 @@ export default function FinancialManagementDashboardPage() {
             onShowRequests={setAggregateDetails}
           />
         </div>
-        <div className="mt-3">
+        <div className="mt-3 grid min-w-0 grid-cols-1 gap-3 xl:grid-cols-[minmax(0,55fr)_minmax(0,45fr)] [&>*]:min-w-0">
           <MoneyByProjectPanel
             title="بودجه و نقدینگی پروژه‌ها"
             subtitle="بودجه تخصیص‌یافته و نقدینگی باقی‌مانده"
@@ -1432,8 +1432,6 @@ export default function FinancialManagementDashboardPage() {
               { key: "remaining", label: "نقدینگی باقی‌مانده" },
             ]}
           />
-        </div>
-        <div className="mt-3">
           <TimingPanel timings={operationTimings} />
         </div>
       </Card>
