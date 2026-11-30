@@ -381,9 +381,9 @@ function TimingPanel({ timings }) {
             <ResponsiveContainer width="100%" height={256}>
               <PieChart>
                 <Pie data={slices} dataKey="average" nameKey="label" cx="50%" cy="50%" innerRadius="64%" outerRadius="88%" paddingAngle={slices.length > 1 ? 1 : 0} stroke="none" isAnimationActive={false} onClick={(stage) => setSelectedStage(stage.label)} style={{ cursor: "pointer" }}>
-                  {slices.map((stage) => <Cell key={stage.label} fill={stage.color} className="transition-transform duration-300 ease-out hover:scale-[1.015] motion-reduce:transition-none motion-reduce:hover:scale-100" style={{ transformBox: "fill-box", transformOrigin: "center" }} />)}
+                  {slices.map((stage) => <Cell key={stage.label} fill={stage.color} className="transition-opacity duration-200 ease-out hover:opacity-[0.85] motion-reduce:transition-none" />)}
                 </Pie>
-                <Tooltip position={{ x: 0, y: 260 }} allowEscapeViewBox={{ x: true, y: true }} wrapperStyle={{ outline: "none", pointerEvents: "none", zIndex: 10 }} content={({ active, payload }) => {
+                <Tooltip isAnimationActive={false} position={{ x: 0, y: 260 }} allowEscapeViewBox={{ x: true, y: true }} wrapperStyle={{ outline: "none", pointerEvents: "none", zIndex: 10, transition: "none" }} content={({ active, payload }) => {
                   const stage = payload?.[0]?.payload;
                   return active && stage ? (
                     <div dir="rtl" className="rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-900 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100">
