@@ -227,13 +227,11 @@ export default function FinancialCommitmentsPage() {
       <span><span className="block text-base font-bold text-[#184a6b] dark:text-[#8fc4e3] md:text-lg">کنترل هزینه ها</span><span className="mt-0.5 block text-xs text-neutral-500 dark:text-neutral-400">مدیریت پروژه</span></span>
     </div>
     <div className="rounded-2xl border border-black/10 bg-white pt-4 dark:border-neutral-800 dark:bg-neutral-900">
-      <div className="flex flex-col gap-3 px-4 pb-4 lg:flex-row lg:items-end">
-        <label className="flex w-full max-w-md shrink-0 flex-col gap-1 text-sm font-semibold">پروژه<select value={projectId} onChange={(event) => setProjectId(event.target.value)} disabled={loadingProjects || saving} className={inputClass}><option value="">{loadingProjects ? "در حال دریافت..." : "انتخاب کنید"}</option>{projects.map((item) => <option key={item.id} value={item.id}>{fa(item.code)} - {item.name}</option>)}</select></label>
-        <div className="flex flex-wrap items-center justify-start gap-x-5 gap-y-2 text-right lg:min-h-10">
-        {projectId && !loading && start && <div className="text-sm text-neutral-600 dark:text-neutral-400">جمع کل هزینه: <span dir="auto" className="font-semibold">{money(totalCost)}</span></div>}
-        {projectId && !loading && start && <div className="text-sm text-neutral-600 dark:text-neutral-400">جمع کل بودجه مبنا: <span dir="auto" className="font-semibold">{money(totalBudget)}</span></div>}
-        {start && <div className="text-sm text-neutral-600 dark:text-neutral-400">تاریخ شروع قرارداد اصلی: <span dir="ltr" className="font-semibold">{fa(`${start.year}/${String(start.month).padStart(2, "0")}/${String(start.day).padStart(2, "0")}`)}</span></div>}
-        </div>
+      <div className="flex flex-col gap-3 px-4 pb-4 lg:grid lg:grid-cols-[40%_20%_20%_20%] lg:items-end lg:gap-0">
+        <label className="flex w-full max-w-md flex-col gap-1 text-sm font-semibold">پروژه<select value={projectId} onChange={(event) => setProjectId(event.target.value)} disabled={loadingProjects || saving} className={inputClass}><option value="">{loadingProjects ? "در حال دریافت..." : "انتخاب کنید"}</option>{projects.map((item) => <option key={item.id} value={item.id}>{fa(item.code)} - {item.name}</option>)}</select></label>
+        {projectId && !loading && start && <div className="text-sm text-neutral-600 dark:text-neutral-400 lg:px-2 lg:pb-2 lg:text-center">جمع کل هزینه: <span dir="auto" className="font-semibold">{money(totalCost)}</span></div>}
+        {projectId && !loading && start && <div className="text-sm text-neutral-600 dark:text-neutral-400 lg:px-2 lg:pb-2 lg:text-center">جمع کل بودجه مبنا: <span dir="auto" className="font-semibold">{money(totalBudget)}</span></div>}
+        {start && <div className="text-sm text-neutral-600 dark:text-neutral-400 lg:px-2 lg:pb-2 lg:text-center">تاریخ شروع قرارداد اصلی: <span dir="ltr" className="font-semibold">{fa(`${start.year}/${String(start.month).padStart(2, "0")}/${String(start.day).padStart(2, "0")}`)}</span></div>}
       </div>
       {error && <p role="alert" className="px-4 pb-3 text-sm text-red-600">{error}</p>}
       {!error && projectId && loading && <p className="px-4 pb-5 text-sm text-neutral-500">در حال بارگذاری...</p>}
