@@ -68,6 +68,7 @@
 }
 
 .tenkhah-summary-card {
+  container-type: inline-size;
   position: relative;
   min-width: 0;
   isolation: isolate;
@@ -116,7 +117,39 @@
 }
 
 .tenkhah-share-svg {
+  max-width: 380px;
   animation: tenkhah-chart-enter 850ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+.tenkhah-share-svg foreignObject div { font-size: 13px; }
+.tenkhah-share-svg text { font-size: 13px; }
+
+.tenkhah-summary-card .tenkhah-person-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  padding: 5px 6px;
+  font-size: 10px;
+}
+
+.tenkhah-person-row > span:first-child { overflow: hidden; gap: 6px; }
+.tenkhah-person-row > span:first-child > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tenkhah-person-row > span:last-child {
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@container (max-width: 280px) {
+  .tenkhah-summary-card .tenkhah-person-row { grid-template-columns: minmax(0, 1fr); }
+  .tenkhah-person-row > span:last-child { justify-self: end; }
 }
 
 .tenkhah-share-slice {

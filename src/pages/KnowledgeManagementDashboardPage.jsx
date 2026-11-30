@@ -69,7 +69,7 @@ export function ShareChart({ rows, total, totalLabel, unit, empty, showValues = 
   const active = slices.find((slice) => slice.id === activeId);
   return <>
     <p className={`${enhanced ? "tenkhah-chart-total " : ""}text-center text-xs font-bold`}>{totalLabel}: {fa(total)} {unit === "ریال" ? unit : ""}</p>
-    {rows.length && total ? <div className={`relative w-full min-w-0 max-h-[400px] overflow-y-auto ${large ? "mt-5" : ""}`}><div className="overflow-x-auto"><svg viewBox={`0 0 580 ${height}`} className={`${enhanced ? "tenkhah-share-svg " : ""}mx-auto block w-full min-w-[400px]`} role={enhanced ? "group" : "img"} aria-label={`${totalLabel}: ${fa(total)} ${unit}`}>
+    {rows.length && total ? <div className={`relative w-full min-w-0 max-h-[400px] overflow-y-auto ${large ? "mt-5" : ""}`}><div className="overflow-x-auto"><svg viewBox={`0 0 580 ${height}`} className={`${enhanced ? "tenkhah-share-svg min-w-0 " : "min-w-[400px] "}mx-auto block w-full`} role={enhanced ? "group" : "img"} aria-label={`${totalLabel}: ${fa(total)} ${unit}`}>
       {slices.map((slice) => {
         const [x1, y1] = point(slice.start, radius);
         const [x2, y2] = point(slice.end, radius);
