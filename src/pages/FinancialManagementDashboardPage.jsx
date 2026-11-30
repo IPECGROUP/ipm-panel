@@ -342,6 +342,9 @@ function formatDuration(milliseconds) {
 
 function TimingPanel({ timings }) {
   const [selectedStage, setSelectedStage] = useState(null);
+  const [hoveredStage, setHoveredStage] = useState(null);
+  const [tooltipVisible, setTooltipVisible] = useState(false);
+  const [tooltipPosition, setTooltipPosition] = useState({ x: 0, y: 0 });
   const stages = [
     "برنامه‌ریزی و کنترل پروژه",
     "مدیر پروژه",
@@ -365,6 +368,17 @@ function TimingPanel({ timings }) {
   }));
   const slices = chartValues.filter((stage) => stage.average > 0);
   const selected = chartValues.find((stage) => stage.label === selectedStage);
+  const moveTimingTooltip = (stage, event) => {
+    const chart = event.currentTarget.closest(".recharts-wrapper")?.getBoundingClientRect();
+    if (!chart) return;
+    const width = 200;
+    const height = 100;
+    const x = Math.max(8, Math.min(event.clientX - width / 2, window.innerWidth - width - 8));
+    const y = chart.top >= height + 8 ? chart.top - height - 8 : Math.min(chart.bottom + 8, window.innerHeight - height - 8);
+    setHoveredStage(stage);
+    setTooltipPosition({ x, y });
+    setTooltipVisible(true);
+  };
   return (
     <Card className="min-h-[410px] rounded-2xl border-neutral-200 p-4 shadow-none dark:border-neutral-800">
       <div className="mb-4">
@@ -377,23 +391,12 @@ function TimingPanel({ timings }) {
       </div>
       {total > 0 ? (
         <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-start sm:gap-6">
-          <div className="relative h-[350px] w-64 shrink-0" dir="ltr">
+          <div className="relative h-64 w-64 shrink-0" dir="ltr">
             <ResponsiveContainer width="100%" height={256}>
               <PieChart>
-                <Pie data={slices} dataKey="average" nameKey="label" cx="50%" cy="50%" innerRadius="64%" outerRadius="88%" paddingAngle={slices.length > 1 ? 1 : 0} stroke="none" isAnimationActive={false} onClick={(stage) => setSelectedStage(stage.label)} style={{ cursor: "pointer" }}>
-                  {slices.map((stage) => <Cell key={stage.label} fill={stage.color} className="transition-opacity duration-200 ease-out hover:opacity-[0.85] motion-reduce:transition-none" />)}
+                <Pie data={slices} dataKey="average" nameKey="label" cx="50%" cy="50%" innerRadius="64%" outerRadius="88%" paddingAngle={slices.length > 1 ? 1 : 0} stroke="none" isAnimationActive={false} onClick={(stage) => setSelectedStage(stage.label)} onMouseMove={(stage, _index, event) => moveTimingTooltip(stage, event)} onMouseLeave={() => setTooltipVisible(false)} style={{ cursor: "pointer" }}>
+                  {slices.map((stage) => <Cell key={stage.label} fill={stage.color} className="transition-[transform,filter] duration-200 ease-out hover:-translate-y-0.5 hover:brightness-110 motion-reduce:transition-none motion-reduce:hover:translate-y-0" />)}
                 </Pie>
-                <Tooltip isAnimationActive={false} position={{ x: 0, y: 260 }} allowEscapeViewBox={{ x: true, y: true }} wrapperStyle={{ outline: "none", pointerEvents: "none", zIndex: 10, transition: "none" }} content={({ active, payload }) => {
-                  const stage = payload?.[0]?.payload;
-                  return active && stage ? (
-                    <div dir="rtl" className="rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-900 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100">
-                      <span className="block font-bold">{stage.label}</span>
-                      <span className="mt-1 block">میانگین: {formatDuration(stage.average)}</span>
-                      <span className="mt-1 block">بیشترین: {formatDuration(stage.maximum)}</span>
-                      <span className="mt-1 block">سهم: {faNumber(Math.round(stage.share))}٪</span>
-                    </div>
-                  ) : null;
-                }} />
               </PieChart>
             </ResponsiveContainer>
             <div dir="rtl" className="pointer-events-none absolute left-0 top-0 flex h-64 w-64 flex-col items-center justify-center text-center">
@@ -401,6 +404,14 @@ function TimingPanel({ timings }) {
               <span className="mt-1 max-w-[140px] text-[10px] text-neutral-500 dark:text-neutral-400">{selected ? `میانگین ${selected.label}` : "مجموع میانگین زمان مراحل"}</span>
             </div>
           </div>
+          {hoveredStage && createPortal(
+            <div dir="rtl" className={`pointer-events-none fixed left-0 top-0 z-50 w-[200px] rounded-xl border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-900 transition-[transform,opacity] duration-150 ease-out motion-reduce:transition-none dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100 ${tooltipVisible ? "opacity-100" : "opacity-0"}`} style={{ transform: `translate3d(${tooltipPosition.x}px, ${tooltipPosition.y}px, 0)` }}>
+              <span className="block font-bold">{hoveredStage.label}</span>
+              <span className="mt-1 block">میانگین: {formatDuration(hoveredStage.average)}</span>
+              <span className="mt-1 block">بیشترین: {formatDuration(hoveredStage.maximum)}</span>
+              <span className="mt-1 block">سهم: {faNumber(Math.round(hoveredStage.share))}٪</span>
+            </div>, document.body,
+          )}
           <div className="w-full max-w-md space-y-1 sm:min-w-0 sm:pt-10">
             {chartValues.map((stage) => (
               <button type="button" key={stage.label} onClick={() => setSelectedStage(stage.label)} aria-pressed={selectedStage === stage.label} className="flex w-full items-center justify-between gap-3 rounded-lg px-2 py-2 text-right text-xs hover:bg-neutral-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-neutral-400 dark:hover:bg-white/[0.045]">
