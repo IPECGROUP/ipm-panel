@@ -3,6 +3,7 @@ import { Check, Plus, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis } from "recharts";
 import { useAuth } from "../components/AuthProvider.jsx";
+import HomeHrDiary from "../components/HomeHrDiary.jsx";
 import NotificationContext from "../components/layout/NotificationContext.jsx";
 import Card from "../components/ui/Card.jsx";
 import JalaliPopupDatePicker from "../components/JalaliPopupDatePicker.jsx";
@@ -403,6 +404,8 @@ export default function DashboardPage() {
           {<button type="button" disabled={shortcutsLoading} onClick={() => setPickerOpen(true)} className="flex min-h-[102px] w-full sm:w-[104px] flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-neutral-300 bg-neutral-50/70 px-2 text-neutral-500 transition hover:border-amber-400 hover:bg-amber-50 hover:text-amber-700 focus:outline-none focus:ring-2 focus:ring-amber-300 dark:border-white/20 dark:bg-white/[0.03] dark:text-neutral-300 dark:hover:bg-amber-500/10" aria-label="افزودن میانبر"><span className="grid h-9 w-9 place-items-center rounded-xl bg-white shadow-sm dark:bg-white/10"><Plus className="h-5 w-5" /></span><span className="text-[11px] font-semibold">افزودن میانبر</span></button>}
         </div>
       </section>
+
+      <HomeHrDiary />
 
       <div className="mt-3 grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3 [&>*]:min-w-0">
         <HomeReviewTiming title="مدت زمان بررسی درخواست‌های پرداخت" stages={["برنامه‌ریزی و کنترل پروژه", "مدیر پروژه", "مدیریت / دستور پرداخت", "مالی و تأیید نهایی"]} timings={reviewTimings} hue={chartHue("/finance/payment-request")} />
