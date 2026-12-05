@@ -103,6 +103,7 @@ export default function CostBreakdownPage() {
   const [projects, setProjects] = useState([]);
   const [projectId, setProjectId] = useState("");
   const [projectsLoading, setProjectsLoading] = useState(false);
+  const [currencyLabels, setCurrencyLabels] = useState([]);
 
   const [budgetCode, setBudgetCode] = useState("");
   const [budgetName, setBudgetName] = useState("");
@@ -143,6 +144,28 @@ export default function CostBreakdownPage() {
     const project = (projects || []).find((p) => String(p.id) === String(projectId));
     return normalizeCode(project?.code || "");
   }, [projectId, projects]);
+
+  useEffect(() => {
+    let active = true;
+    setCurrencyLabels([]);
+    if (!projectId) return () => { active = false; };
+    Promise.all([
+      api(`/contracts?projectId=${encodeURIComponent(projectId)}&documentType=main`),
+      api("/base/currencies/types"),
+    ]).then(([contracts, currencies]) => {
+      if (!active) return;
+      const mainContracts = (Array.isArray(contracts?.items) ? contracts.items : [])
+        .filter((item) => String(item.projectId ?? item.project_id) === String(projectId) && (item.documentType ?? item.document_type) === "main" && !(item.parentContractId ?? item.parent_contract_id))
+        .sort((a, b) => String(a.calendar?.startDate || "9999").localeCompare(String(b.calendar?.startDate || "9999"), "en", { numeric: true }));
+      const currencyById = new Map((Array.isArray(currencies?.items) ? currencies.items : []).map((currency) => [String(currency.id), String(currency.title ?? currency.label ?? "").trim()]));
+      const amounts = mainContracts[0]?.financial?.contractAmounts;
+      const labels = (Array.isArray(amounts) ? amounts : []).map((amount) => String(amount.currencyLabel ?? amount.currency_label ?? "").trim() || currencyById.get(String(amount.currencyId ?? amount.currency_id ?? "")) || "").filter(Boolean);
+      setCurrencyLabels([...new Set(labels)]);
+    }).catch(() => { if (active) setCurrencyLabels([]); });
+    return () => { active = false; };
+  }, [projectId]);
+
+  const currencyLabel = currencyLabels.length === 1 ? currencyLabels[0] : "";
 
   const projectBudgetCode = useCallback(
     (value = "") => {
@@ -619,7 +642,7 @@ export default function CostBreakdownPage() {
     worksheet.getCell("B2").value = project ? `${project.code}${project.name ? ` - ${project.name}` : ""}` : "—";
     worksheet.getRow(1).height = 32;
     worksheet.getRow(2).height = 24;
-    worksheet.getRow(4).values = ["ردیف", "کد بودجه", "نام بودجه", "بودجه مبنا"];
+    worksheet.getRow(4).values = ["ردیف", "کد بودجه", "نام بودجه", currencyLabel ? `بودجه مبنا (${currencyLabel})` : "بودجه مبنا"];
     worksheet.getRow(4).height = 26;
     const border = { style: "thin", color: { argb: "D6E1EA" } };
     worksheet.getCell("A1").font = { name: "Vazirmatn", size: 15, bold: true, color: { argb: "FFFFFFFF" } };
@@ -947,7 +970,7 @@ export default function CostBreakdownPage() {
                                 ) : (
                                   <span className={parentWeightCls}>{toFaDigits(formatMoney(budgetTotalsByCode.get(displayBudgetCode) ?? 0n))}</span>
                                 )}
-                                <span className="shrink-0 text-xs text-neutral-500 dark:text-neutral-400">ریال</span>
+                                {currencyLabel && <span className="shrink-0 text-xs text-neutral-500 dark:text-neutral-400">{currencyLabel}</span>}
                               </div>
                             </td>
                             {showRowActions && <td className={`px-3 text-center ${divider}`}>
