@@ -1401,15 +1401,17 @@ function PettyCashExpenseTab({ onSubmitted, onDraftSaved, onDeleted, onChooseDra
   };
 
   const reportValidationError = () => {
+    const reportItems = initialReport?.initialStage === "draft" ? items.filter((item) => selectedIds.has(item.id)) : items;
+    if (initialReport?.initialStage === "draft" && !reportItems.length) return "ابتدا حداقل یک ردیف را برای ارسال انتخاب کنید.";
     if (!projectId || !reportName.trim()) return "پروژه و نام گزارش را تکمیل کنید.";
     if (!items.length) return "حداقل یک ردیف هزینه به گزارش اضافه کنید.";
-    const reportAmount = items.reduce((sum, item) => sum + amount(item.amount), 0n);
+    const reportAmount = reportItems.reduce((sum, item) => sum + amount(item.amount), 0n);
     if ((!initialReport || initialReport.initialStage === "draft") && availableBalance !== null && availableBalance <= 0n) return "مانده‌ای برای ثبت هزینه وجود ندارد.";
     if ((!initialReport || initialReport.initialStage === "draft") && availableBalance !== null && reportAmount > availableBalance) return `مجموع هزینه‌ها نمی‌تواند از مانده تنخواه (${money(availableBalance)} ریال) بیشتر باشد.`;
     if (editingExpense || form.description.trim() || form.budgetCode || form.amount || attachments.length) {
       return "ابتدا ردیف در حال ورود یا ویرایش را با دکمه افزودن ردیف ثبت کنید.";
     }
-    if (items.some((item) => !item.expenseDate || !item.description.trim() || amount(item.amount) <= 0n || !expenseAttachments(item).length)) {
+    if (reportItems.some((item) => !item.expenseDate || !item.description.trim() || amount(item.amount) <= 0n || !expenseAttachments(item).length)) {
       return "همه فیلدها و پیوست هر ردیف باید تکمیل باشند.";
     }
     return "";
@@ -1503,13 +1505,13 @@ function PettyCashExpenseTab({ onSubmitted, onDraftSaved, onDeleted, onChooseDra
       const prepared = await prepareReportItems();
       const data = await api("/petty-cash-expenses", { method: initialReport && initialReport.initialStage !== "draft" ? "PATCH" : "POST", body: JSON.stringify({
         action: initialReport && initialReport.initialStage !== "draft" ? "resubmit_report" : "create_expense_report", reportId: initialReport?.id, draftReportId: initialReport?.initialStage === "draft" ? initialReport.id : undefined, expectedVersion: initialReport?.version,
-        projectId, reportName: reportName.trim(), submissionKey: submissionKeyRef.current, items: prepared,
+        projectId, reportName: reportName.trim(), submissionKey: submissionKeyRef.current, items: initialReport?.initialStage === "draft" ? prepared.map((item) => ({ ...item, selected: selectedIds.has(item.id) })) : prepared,
       }) });
       const project = projects.find((entry) => String(entry.id) === String(projectId));
       onSubmitted({ id: data.item.id, reportNumber: data.item.reportNumber || initialReport?.reportNumber,
         documentType: data.item.documentType || initialReport?.documentType, reportName: reportName.trim(), projectId, projectName: project?.name,
         projectCode: project?.code || initialReport?.projectCode, createdByName: user?.name, createdByUsername: user?.username,
-        createdAt: initialReport?.createdAt || new Date().toISOString(), items: prepared.map((item) => ({ ...item, stage: data.item.stage || item.stage })) });
+        createdAt: initialReport?.createdAt || new Date().toISOString(), items: prepared.filter((item) => initialReport?.initialStage !== "draft" || selectedIds.has(item.id)).map((item) => ({ ...item, stage: data.item.stage || item.stage })) });
     } catch (reason) {
       const messages = { invalid_report: "پروژه و نام گزارش معتبر وارد کنید.", required_expense_fields: "همه فیلدها و پیوست هر ردیف باید معتبر باشند.",
         active_project_not_found: "پروژه فعال پیدا نشد.", budget_code_not_found: "کد بودجه در این پروژه معتبر نیست.",
@@ -1813,7 +1815,7 @@ function PettyCashExpenseTab({ onSubmitted, onDraftSaved, onDeleted, onChooseDra
           }}>
           <span className="mb-5 grid h-14 w-14 place-items-center rounded-2xl bg-emerald-50 text-emerald-700 ring-1 ring-emerald-100"><Check className="h-7 w-7" /></span>
           <h3 id="petty-cash-confirm-title" className="text-lg font-bold">تأیید گزارش تنخواه</h3>
-          <p id="petty-cash-confirm-description" className="mt-3 text-sm leading-7 text-neutral-600">شما <strong className="font-bold text-neutral-900">{toFa(items.length)} ردیف</strong> ثبت کرده‌اید. از تأیید گزارش مطمئن هستید؟</p>
+          <p id="petty-cash-confirm-description" className="mt-3 text-sm leading-7 text-neutral-600">شما <strong className="font-bold text-neutral-900">{toFa(initialReport?.initialStage === "draft" ? selectedItems.length : items.length)} ردیف</strong> ثبت کرده‌اید. از تأیید گزارش مطمئن هستید؟</p>
           <div className="mt-7 flex gap-3">
             <button type="button" autoFocus disabled={saving} onClick={() => setConfirmOpen(false)} className="h-11 flex-1 rounded-xl border border-neutral-200 bg-white text-sm font-semibold transition hover:bg-neutral-50 disabled:opacity-50">بازگشت و بررسی</button>
             <button type="button" disabled={saving} onClick={submitReport} className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-50"><Check className="h-4 w-4" />تأیید گزارش</button>
