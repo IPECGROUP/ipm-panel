@@ -502,6 +502,8 @@ export default function PaymentRequestPage() {
   const [tenkhahItems, setTenkhahItems] = useState([]);
   const [selectedIds, setSelectedIds] = useState(() => new Set());
   const [numberSortDir, setNumberSortDir] = useState("desc");
+  const [dateSortDir, setDateSortDir] = useState("desc");
+  const [sortColumn, setSortColumn] = useState("number");
   const [rowsPerPage, setRowsPerPage] = useState(10);
   const [page, setPage] = useState(0);
   const [projects, setProjects] = useState([]);
@@ -1062,6 +1064,13 @@ export default function PaymentRequestPage() {
     budgetNames,
   }).filter((item) => !filterUnread || isUnreadForUser(item)), [tableItems, budgetNames, filterFromDate, filterOwnership, filterQuery, filterQuick, filterStatus, filterTagIds, filterToDate, filterUnread, manualUnreadIds, seenIncomingIds, user?.id]);
   const sortedItems = useMemo(() => [...filteredItems].sort((a, b) => {
+    if (sortColumn === "date") {
+      const dateA = itemDateKey(a);
+      const dateB = itemDateKey(b);
+      if (!dateA || !dateB) return dateA ? -1 : dateB ? 1 : 0;
+      const byDate = dateA.localeCompare(dateB, "en", { numeric: true });
+      if (byDate) return dateSortDir === "asc" ? byDate : -byDate;
+    }
     const timeOf = (item) => {
       const value = Date.parse(item?.createdAt || item?.created_at || item?.updatedAt || item?.updated_at || "");
       return Number.isFinite(value) ? value : 0;
@@ -1072,7 +1081,7 @@ export default function PaymentRequestPage() {
     if (byId) return numberSortDir === "asc" ? byId : -byId;
     const bySerial = String(a?.serial || "").localeCompare(String(b?.serial || ""), "fa", { numeric: true, sensitivity: "base" });
     return numberSortDir === "asc" ? bySerial : -bySerial;
-  }), [filteredItems, numberSortDir]);
+  }), [filteredItems, numberSortDir, dateSortDir, sortColumn]);
   const exportFilteredExcel = async () => {
     if (!sortedItems.length || exportingExcel) return;
     setExportingExcel(true);
@@ -1536,7 +1545,7 @@ export default function PaymentRequestPage() {
             <colgroup><col style={{ width: 40 }} /><col style={{ width: 18 }} /><col style={{ width: 90 }} /><col style={{ width: 100 }} /><col style={{ width: 205 }} /><col /><col style={{ width: 165 }} /><col style={{ width: 130 }} /><col style={{ width: 140 }} /></colgroup>
             <thead><tr className="border-b border-[#184a6b] bg-[#184a6b] text-white">
               <th className="sticky top-0 z-40 bg-[#184a6b] !py-2 text-[14px] font-semibold md:text-[15px]"><input ref={selectAllRef} type="checkbox" className="h-4 w-4 accent-black dark:accent-neutral-200" checked={allVisibleSelected} onChange={toggleSelectAll} aria-label="انتخاب همه" /></th>
-              <th className="sticky top-0 z-30 bg-[#184a6b] !py-2" aria-label="خوانده‌نشده" /><th className="sticky top-0 z-30 bg-[#184a6b] !py-2 text-[14px] font-semibold md:text-[15px]"><button type="button" onClick={() => { setNumberSortDir((old) => old === "asc" ? "desc" : "asc"); setPage(0); }} className="mx-auto inline-flex items-center gap-1 transition hover:opacity-90" title={numberSortDir === "desc" ? "نمایش قدیمی‌ترین موارد" : "نمایش جدیدترین موارد"}><span>شماره</span><img src={numberSortDir === "desc" ? "/images/icons/bozorgbekochik.svg" : "/images/icons/kochikbebozorg.svg"} alt="" className="h-4 w-4 invert" /></button></th>
+              <th className="sticky top-0 z-30 bg-[#184a6b] !py-2" aria-label="خوانده‌نشده" /><th className="sticky top-0 z-30 bg-[#184a6b] !py-2 text-[14px] font-semibold md:text-[15px]"><button type="button" onClick={() => { if (sortColumn === "number") setNumberSortDir((old) => old === "asc" ? "desc" : "asc"); setSortColumn("number"); setPage(0); }} className="mx-auto inline-flex items-center gap-1 transition hover:opacity-90" title={numberSortDir === "desc" ? "نمایش قدیمی‌ترین موارد" : "نمایش جدیدترین موارد"}><span>شماره</span><img src={numberSortDir === "desc" ? "/images/icons/bozorgbekochik.svg" : "/images/icons/kochikbebozorg.svg"} alt="" className="h-4 w-4 invert" /></button></th>
               <th className="sticky top-0 z-30 bg-[#184a6b] !py-2 text-[14px] font-semibold md:text-[15px]">تاریخ</th>
               <th className="sticky top-0 z-30 bg-[#184a6b] !py-2 !text-right text-[14px] font-semibold md:text-[15px]">پروژه</th>
               <th className="sticky top-0 z-30 bg-[#184a6b] !py-2 !text-right text-[14px] font-semibold md:text-[15px]">موضوع</th>
