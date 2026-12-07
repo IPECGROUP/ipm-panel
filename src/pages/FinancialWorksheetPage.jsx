@@ -182,7 +182,7 @@ function mergeContractRowsById(...groups) {
 
 function isMainProjectCode(code) {
   const normalized = toEnDigits(code).trim();
-  return /^\d+$/.test(normalized);
+  return /^\d{3}$/.test(normalized);
 }
 
 function letterIdOf(letter) {
@@ -619,7 +619,7 @@ export default function FinancialWorksheetPage() {
 
   const worksheetProjects = useMemo(() => {
     const list = Array.isArray(projects) ? projects : [];
-    return list.slice().sort((a, b) =>
+    return list.filter((project) => isMainProjectCode(project?.code ?? "")).slice().sort((a, b) =>
       String(a?.code || a?.name || "").localeCompare(String(b?.code || b?.name || ""), "fa", {
         numeric: true,
         sensitivity: "base",

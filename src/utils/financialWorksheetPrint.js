@@ -26,11 +26,29 @@ export function openFinancialWorksheetPrintPreview({ title, project, contract, h
   });
   const detailTables = [...detailGroups.values()].map(({ title, rows: detailRows }) => {
     const labels = [...new Set(detailRows.flatMap((row) => row.fields.filter(([, value]) => value !== undefined && value !== null && String(value).trim() !== "").map(([label]) => label)))];
+    const moneyLabels = labels.filter((label) => !/درصد/.test(label) && /مبلغ|ناخالص|استهلاک|سپرده بیمه|سپرده حسن|خالص/.test(label));
+    const totals = new Map(moneyLabels.map((label) => [label, new Map()]));
     const body = detailRows.map((row) => {
       const values = new Map(row.fields);
+      moneyLabels.forEach((label) => {
+        const value = String(values.get(label) ?? "").replace(/[۰-۹٠-٩]/g, (digit) => "۰۱۲۳۴۵۶۷۸۹".includes(digit) ? String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)) : String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)));
+        const number = value.match(/-?\d[\d,٬]*(?:\.\d+)?/);
+        if (!number) return;
+        const amount = Number(number[0].replace(/[,٬]/g, ""));
+        if (!Number.isFinite(amount)) return;
+        const currency = value.replace(number[0], "").trim();
+        const group = totals.get(label);
+        group.set(currency, (group.get(currency) || 0) + amount);
+      });
       return `<tr>${[row.number, ...labels.map((label) => values.get(label) ?? "")].map((value) => `<td>${printValue(value)}</td>`).join("")}</tr>`;
     }).join("");
-    return `<div class="report-detail"><h3 class="section-title">${escapeHtml(title)}</h3><div class="detail-table-wrap"><table class="detail-table"><thead><tr>${["ردیف", ...labels].map((label) => `<th>${escapeHtml(label)}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div></div>`;
+    const totalsRow = moneyLabels.length ? `<tfoot><tr><td>جمع کل</td>${labels.map((label) => {
+      const byCurrency = totals.get(label);
+      if (!byCurrency) return "<td></td>";
+      const value = [...byCurrency].map(([currency, amount]) => `${fa(new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(amount))}${currency ? ` ${escapeHtml(currency)}` : ""}`).join("<br>");
+      return `<td>${value || "—"}</td>`;
+    }).join("")}</tr></tfoot>` : "";
+    return `<div class="report-detail"><h3 class="section-title">${escapeHtml(title)}</h3><div class="detail-table-wrap"><table class="detail-table"><thead><tr>${["ردیف", ...labels].map((label) => `<th>${escapeHtml(label)}</th>`).join("")}</tr></thead><tbody>${body}</tbody>${totalsRow}</table></div></div>`;
   }).join("");
 
   const html = `<!doctype html>
