@@ -18,6 +18,20 @@ export function openFinancialWorksheetPrintPreview({ title, project, contract, h
   const tableRows = details.length ? details.map((row) => `<tr>${headers.map((_, index) => `<td>${printValue(row[index])}</td>`).join("")}</tr>`).join("")
     : `<tr><td colspan="${headers.length}">ردیفی ثبت نشده است.</td></tr>`;
   const cards = (fields, wideSubject = false) => fields.filter(([, value]) => value !== undefined && value !== null && String(value).trim() !== "").map(([label, value]) => `<div class="info-card${wideSubject && label === "موضوع قرارداد" ? " info-card-wide" : ""}"><div class="label">${escapeHtml(label)}</div><div class="value">${printValue(value)}</div></div>`).join("");
+  const detailGroups = new Map();
+  (reportDetails || []).forEach((detail, index) => {
+    const type = detail.type || "details";
+    if (!detailGroups.has(type)) detailGroups.set(type, { title: detail.typeLabel || "جزئیات ثبت‌شده", rows: [] });
+    detailGroups.get(type).rows.push({ number: detail.rowNumber ?? index + 1, fields: detail.fields || [] });
+  });
+  const detailTables = [...detailGroups.values()].map(({ title, rows: detailRows }) => {
+    const labels = [...new Set(detailRows.flatMap((row) => row.fields.filter(([, value]) => value !== undefined && value !== null && String(value).trim() !== "").map(([label]) => label)))];
+    const body = detailRows.map((row) => {
+      const values = new Map(row.fields);
+      return `<tr>${[row.number, ...labels.map((label) => values.get(label) ?? "")].map((value) => `<td>${printValue(value)}</td>`).join("")}</tr>`;
+    }).join("");
+    return `<div class="report-detail"><h3 class="section-title">${escapeHtml(title)}</h3><div class="detail-table-wrap"><table class="detail-table"><thead><tr>${["ردیف", ...labels].map((label) => `<th>${escapeHtml(label)}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div></div>`;
+  }).join("");
 
   const html = `<!doctype html>
 <html lang="fa" dir="rtl"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
@@ -50,9 +64,12 @@ export function openFinancialWorksheetPrintPreview({ title, project, contract, h
   .info-card:last-child { border-left: 0; }
   .label { font-size: 9px; font-weight: 700; }
   .value { margin-top: 2px; color: #17232d; font-size: 10px; font-weight: 700; overflow-wrap: anywhere; }
-  .report-detail { margin-top: 10px; break-inside: avoid; }
-  .report-detail .info-grid { grid-template-columns: repeat(3, 1fr); }
-  .report-detail .info-card { border-bottom: 1px solid #e1e6ea; }
+  .report-detail { margin-top: 10px; }
+  .detail-table-wrap { overflow-x: auto; }
+  .detail-table { table-layout: auto; min-width: 100%; }
+  .detail-table th, .detail-table td { min-width: 20mm; padding: 4px; font-size: 8px; }
+  .detail-table th:first-child, .detail-table td:first-child { min-width: 10mm; }
+  .detail-table td { text-align: right; }
   .value { white-space: pre-line; }
   table { width: 100%; border-collapse: separate; border-spacing: 0; border: 1px solid #d7dfe5; border-radius: 11px; }
   th, td { padding: 6px; text-align: center; vertical-align: middle; border-bottom: 1px solid #e3e8ec; border-left: 1px solid #e3e8ec; overflow-wrap: anywhere; white-space: pre-line; }
@@ -65,6 +82,7 @@ export function openFinancialWorksheetPrintPreview({ title, project, contract, h
   .footer { display: flex; justify-content: space-between; gap: 10px; margin-top: auto; padding-top: 7px; border-top: 1px solid #d9e0e5; color: #75818b; font-size: 8.5px; }
   @media print {
     body { background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    ${reportDetails?.length ? "@page { size: A4 landscape; margin: 7mm; } .detail-table-wrap { overflow: visible; } .detail-table { width: 100%; min-width: 0; table-layout: fixed; } .detail-table th, .detail-table td { min-width: 0; padding: 3px 4px; font-size: 7px; }" : ""}
     .toolbar { display: none; }
     .sheet { width: auto; min-height: 0; margin: 0; padding: 0; box-shadow: none; display: block; }
     thead { display: table-header-group; }
@@ -100,7 +118,7 @@ export function openFinancialWorksheetPrintPreview({ title, project, contract, h
       <tbody>${tableRows}</tbody>
       </table>
     </section>
-    ${reportDetails?.length ? `<section><h2 class="section-title">جزئیات ثبت‌شده</h2>${reportDetails.map((detail) => `<div class="report-detail"><h3 class="section-title">${printValue(detail.title)}</h3><div class="info-grid">${cards(detail.fields)}</div></div>`).join("")}</section>` : ""}
+    ${reportDetails?.length ? `<section><h2 class="section-title">جزئیات ثبت‌شده</h2>${detailTables}</section>` : ""}
     <footer class="footer"><span>سامانه فرآیندهای یکپارچه شرکت ایده پویان انرژی</span><span>${escapeHtml(reportTime)} - ${escapeHtml(reportDate)}</span></footer>
   </article>
 </body></html>`;

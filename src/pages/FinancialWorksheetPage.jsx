@@ -471,6 +471,9 @@ export default function FinancialWorksheetPage() {
 
   const [tab, setTab] = useState("statement");
   const [formBasis, setFormBasis] = useState("");
+  const [projectFilterId, setProjectFilterId] = useState("");
+  const [projectFilterQuery, setProjectFilterQuery] = useState("");
+  const [projectFilterOpen, setProjectFilterOpen] = useState(false);
   const [filterQuery, setFilterQuery] = useState("");
   const [filterFromDate, setFilterFromDate] = useState("");
   const [filterToDate, setFilterToDate] = useState("");
@@ -613,6 +616,29 @@ export default function FinancialWorksheetPage() {
         }),
       );
   }, [projects]);
+
+  const worksheetProjects = useMemo(() => {
+    const list = Array.isArray(projects) ? projects : [];
+    return list.slice().sort((a, b) =>
+      String(a?.code || a?.name || "").localeCompare(String(b?.code || b?.name || ""), "fa", {
+        numeric: true,
+        sensitivity: "base",
+      }),
+    );
+  }, [projects]);
+
+  const visibleWorksheetProjects = useMemo(() => {
+    const query = toEnDigits(projectFilterQuery).trim().toLowerCase();
+    if (!query) return worksheetProjects;
+    return worksheetProjects.filter((project) =>
+      toEnDigits(`${project?.code || ""} ${project?.name || project?.title || ""}`).toLowerCase().includes(query),
+    );
+  }, [projectFilterQuery, worksheetProjects]);
+
+  const selectedWorksheetProject = useMemo(
+    () => worksheetProjects.find((project) => String(project?.id) === String(projectFilterId)) || null,
+    [projectFilterId, worksheetProjects],
+  );
 
   const selectedProject = useMemo(
     () => activeProjects.find((project) => String(project?.id) === String(projectId)) || null,
@@ -773,6 +799,8 @@ export default function FinancialWorksheetPage() {
 
   const filteredRows = worksheetRows.filter((row) => {
     const contract = contractById.get(String(row.contractId));
+    const rowProjectId = String(row.raw?.project_id ?? row.raw?.projectId ?? contract?.projectId ?? contract?.project_id ?? "");
+    if (projectFilterId && rowProjectId !== String(projectFilterId)) return false;
     const kind = documentTypeForContract(contract);
     if (filterLevel && kind !== filterLevel) return false;
     const basis = row.raw?.kind === "receipts" ? (kind === "sub" ? "payments" : "receipts") : "statement";
@@ -1250,7 +1278,9 @@ export default function FinancialWorksheetPage() {
       const receiptTypes = Array.isArray(source.receipt_types) && source.receipt_types.length ? source.receipt_types : [{ type: source.receipt_type || row.receiptType, number: source.receipt_no, otherDescription: source.receipt_type_other_description }];
       const bases = receiptTypes.map((item) => [item.type ? receiptTypeLabel(item.type) : "", item.number, item.otherDescription || item.other_description].filter(Boolean).join(" - ")).filter(Boolean).join("\n");
       const deductions = (Array.isArray(source.other_deductions) ? source.other_deductions : []).map((item) => [amount(item.amount), item.description].filter(Boolean).join(" - ")).filter(Boolean).join("\n");
-      return { title: `${index + 1} - ${receipt ? (level === "sub" ? "پرداختی" : "دریافتی") : "صورت وضعیت"}`, fields: [
+      const detailType = receipt ? (level === "sub" ? "payments" : "receipts") : "statement";
+      const detailTypeLabel = { statement: "صورت وضعیت‌ها", receipts: "دریافتی‌ها", payments: "پرداختی‌ها" }[detailType];
+      return { rowNumber: index + 1, type: detailType, typeLabel: detailTypeLabel, fields: [
         ["پروژه", project ? projectLabel(project) : ""], ["سطح قرارداد", contract ? documentTypeLabel(level) : "نامشخص"], ["قرارداد اصلی", contractNoForRow(parent || (level === "main" ? contract : null))], ["قرارداد فرعی", level === "sub" ? contractNoForRow(contract) : ""], ["موضوع قرارداد", reportMode === "project" ? "" : (general.contractSubject || parent?.general?.contractSubject || source.contract_subject)], ["کارفرمای اصلی", general.mainEmployer || parent?.general?.mainEmployer], ["واگذارنده / کارفرما", general.employerAssignor], ["مجری / شرکت", general.executor], ["اعضای مشارکت", general.companyMembers], ["شروع قرارداد", calendar.startDate], ["پایان قرارداد", calendar.endDate],
         ["شماره", row.number], ["تاریخ", row.date], ["تاریخ میلادی", source.gregorian_date], ["عنوان صورت وضعیت", source.title || source.statement_title], ["ارز", unit], ["منشأ ارز", source.currency_source_label || row.currencySourceLabel || readItemLabel(currencySourceById.get(String(row.currencySourceId)))],
         ...(receipt ? [["بابت", bases], ["مبلغ خالص دریافت / پرداخت", amount(source.received_amount ?? row.receiptAmount)], ["مبلغ ارزی", amount(source.received_amount_foreign)], ["مبلغ VAT", source.vat_amount == null ? "" : `${formatMoney(source.vat_amount)} ${source.vat_currency_label || readItemLabel(currencyById.get(String(source.vat_currency_id))) || "ریال"}`], ["منشأ ارز VAT", source.vat_currency_source_label || readItemLabel(currencySourceById.get(String(source.vat_currency_source_id)))], ["توضیحات", source.description || row.description], ["شرح ریالی", source.rial_description || row.rialDescription]] : [["مبلغ ناخالص", amount(source.gross_amount ?? row.grossAmount)], ["استهلاک پیش‌پرداخت", amount(source.prepayment_depreciation)], ["درصد سپرده بیمه", source.insurance_deposit_percent], ["سپرده بیمه", amount(source.insurance_deposit)], ["درصد سپرده حسن انجام کار", source.performance_deposit_percent], ["سپرده حسن انجام کار", amount(source.performance_deposit)], ["سایر کسورات", deductions], ["خالص بدون VAT", amount(source.net_without_vat)], ["وضعیت VAT", source.vat_status === "has" ? "دارد" : source.vat_status === "none" ? "ندارد" : source.vat_status], ["درصد VAT", source.vat_percent], ["مبلغ VAT", amount(source.vat_amount)], ["خالص با VAT", amount(source.net_with_vat)], ["شرح", source.description || row.description], ["توضیحات", source.statement_notes]]),
@@ -1588,6 +1618,57 @@ export default function FinancialWorksheetPage() {
           <div className="space-y-4">
           {!formOpen && <div className="space-y-2 rounded-2xl border border-neutral-200 bg-neutral-100/80 p-3 shadow-sm dark:border-white/10 dark:bg-white/[0.06]">
             <div className="flex flex-wrap items-end gap-2">
+              <div className="relative w-full md:w-60 md:shrink-0">
+                <label htmlFor="worksheet-project-filter" className="text-xs font-medium text-neutral-600 dark:text-neutral-300">فیلتر پروژه</label>
+                <div className="relative mt-1">
+                  <input
+                    id="worksheet-project-filter"
+                    role="combobox"
+                    aria-expanded={projectFilterOpen}
+                    aria-controls="worksheet-project-filter-options"
+                    autoComplete="off"
+                    value={projectFilterOpen ? projectFilterQuery : selectedWorksheetProject ? projectLabel(selectedWorksheetProject) : ""}
+                    onFocus={() => { setProjectFilterQuery(""); setProjectFilterOpen(true); }}
+                    onBlur={() => { setProjectFilterOpen(false); setProjectFilterQuery(""); }}
+                    onKeyDown={(event) => {
+                      if (event.key === "Escape") {
+                        setProjectFilterOpen(false);
+                        setProjectFilterQuery("");
+                      } else if (event.key === "Enter" && visibleWorksheetProjects.length) {
+                        event.preventDefault();
+                        setProjectFilterId(String(visibleWorksheetProjects[0].id));
+                        setProjectFilterQuery("");
+                        setProjectFilterOpen(false);
+                        setPage(0);
+                      }
+                    }}
+                    onChange={(event) => { setProjectFilterQuery(event.target.value); setProjectFilterOpen(true); }}
+                    disabled={projectsLoading}
+                    placeholder={projectsLoading ? "در حال بارگذاری پروژه‌ها..." : "همهٔ پروژه‌ها"}
+                    className="h-11 w-full rounded-xl border border-black/10 bg-white px-3 pl-9 text-sm text-neutral-900 outline-none focus:ring-2 focus:ring-orange-400 disabled:opacity-60 dark:border-white/15 dark:bg-neutral-900 dark:text-white"
+                  />
+                  {projectFilterId && <button
+                    type="button"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => { setProjectFilterId(""); setProjectFilterQuery(""); setProjectFilterOpen(false); setPage(0); }}
+                    className="absolute left-2 top-1/2 -translate-y-1/2 grid h-7 w-7 place-items-center rounded-lg text-neutral-500 hover:bg-black/5 dark:text-neutral-300 dark:hover:bg-white/10"
+                    aria-label="پاک کردن فیلتر پروژه"
+                    title="پاک کردن فیلتر پروژه"
+                  >×</button>}
+                </div>
+                {projectFilterOpen && <div id="worksheet-project-filter-options" role="listbox" className="absolute right-0 top-full z-40 mt-1 max-h-64 w-full overflow-y-auto rounded-xl border border-black/10 bg-white p-1 shadow-xl dark:border-white/15 dark:bg-neutral-900">
+                  {visibleWorksheetProjects.map((project) => <button
+                    key={String(project.id)}
+                    type="button"
+                    role="option"
+                    aria-selected={String(project.id) === String(projectFilterId)}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => { setProjectFilterId(String(project.id)); setProjectFilterQuery(""); setProjectFilterOpen(false); setPage(0); }}
+                    className="block w-full rounded-lg px-3 py-2 text-right text-sm text-neutral-800 hover:bg-neutral-100 dark:text-neutral-100 dark:hover:bg-white/10"
+                  >{projectLabel(project)}</button>)}
+                  {!visibleWorksheetProjects.length && <div className="px-3 py-2 text-sm text-neutral-500">پروژه‌ای یافت نشد</div>}
+                </div>}
+              </div>
               <label className="w-full text-xs font-medium text-neutral-600 dark:text-neutral-300 md:min-w-[280px] md:flex-1">جست و جو<input value={filterQuery} onChange={(e) => { setFilterQuery(e.target.value); setPage(0); }} placeholder="جستجو در پروژه، قرارداد، شماره و ..." className="mt-1 h-11 w-full rounded-xl border border-black/10 bg-white px-3 text-sm text-neutral-900 outline-none dark:border-white/15 dark:bg-neutral-900 dark:text-white" /></label>
               <div className="w-[calc(50%-0.25rem)] md:w-36"><div className="mb-1 text-xs font-medium text-neutral-600 dark:text-neutral-300">از</div><JalaliPopupDatePicker value={filterFromDate} onChange={(value) => { setFilterFromDate(value); setPage(0); }} /></div>
               <div className="w-[calc(50%-0.25rem)] md:w-36"><div className="mb-1 text-xs font-medium text-neutral-600 dark:text-neutral-300">تا</div><JalaliPopupDatePicker value={filterToDate} onChange={(value) => { setFilterToDate(value); setPage(0); }} /></div>
