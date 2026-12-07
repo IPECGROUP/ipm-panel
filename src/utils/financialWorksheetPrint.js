@@ -94,7 +94,7 @@ export function openFinancialWorksheetPrintPreview({ title, project, contract, h
       <div class="info-card"><div class="label">بخش</div><div class="value">${safeTitle}</div></div>
     </div></section>` : ""}
     <section><h2 class="section-title">جزئیات ${safeTitle}</h2>
-      <table><colgroup><col style="width:5%"><col style="width:14%"><col style="width:10%"><col style="width:31%"><col style="width:14%"><col style="width:13%"><col style="width:13%"></colgroup><thead><tr>${headers.map((header) => `<th>${escapeHtml(header)}</th>`).join("")}</tr></thead>
+      <table>${headers.length === 7 ? '<colgroup><col style="width:5%"><col style="width:14%"><col style="width:10%"><col style="width:31%"><col style="width:14%"><col style="width:13%"><col style="width:13%"></colgroup>' : ""}<thead><tr>${headers.map((header) => `<th>${escapeHtml(header)}</th>`).join("")}</tr></thead>
       <tbody>${tableRows}</tbody>
       </table>
     </section>

@@ -1219,8 +1219,24 @@ export default function FinancialWorksheetPage() {
       const date = toEnDigits(row.date || "").replace(/\D/g, "");
       return date && date >= from && date <= to;
     });
-    const { headers, rows } = worksheetExportData(reportRows);
-    const reportDetails = reportRows.map((row) => {
+    const exportData = worksheetExportData(reportRows);
+    const subjects = [...new Set(reportRows.map((row) => {
+      const contract = contractById.get(String(row.contractId));
+      const parent = contractById.get(String(contract?.parentContractId || contract?.parent_contract_id || ""));
+      const subject = contract?.general?.contractSubject || parent?.general?.contractSubject || row.raw?.contract_subject;
+      const number = row.raw?.contract_no || contractNoForRow(contract);
+      return subject ? [number, subject].filter(Boolean).join(" - ") : "";
+    }).filter(Boolean))];
+    const headers = reportMode === "project" ? exportData.headers.filter((_, index) => index !== 3) : exportData.headers;
+    const rows = exportData.rows.map((row, index) => {
+      const numbered = [index + 1, ...row.slice(1)];
+      if (reportMode !== "project") return numbered;
+      const contract = contractById.get(String(reportRows[index].contractId));
+      const number = reportRows[index].raw?.contract_no || contractNoForRow(contract);
+      if (number) numbered[2] += `\n${number}`;
+      return numbered.filter((_, column) => column !== 3);
+    });
+    const reportDetails = reportRows.map((row, index) => {
       const source = row.raw || {};
       const contract = contractById.get(String(row.contractId));
       const parent = contractById.get(String(contract?.parentContractId || contract?.parent_contract_id || ""));
@@ -1234,14 +1250,14 @@ export default function FinancialWorksheetPage() {
       const receiptTypes = Array.isArray(source.receipt_types) && source.receipt_types.length ? source.receipt_types : [{ type: source.receipt_type || row.receiptType, number: source.receipt_no, otherDescription: source.receipt_type_other_description }];
       const bases = receiptTypes.map((item) => [item.type ? receiptTypeLabel(item.type) : "", item.number, item.otherDescription || item.other_description].filter(Boolean).join(" - ")).filter(Boolean).join("\n");
       const deductions = (Array.isArray(source.other_deductions) ? source.other_deductions : []).map((item) => [amount(item.amount), item.description].filter(Boolean).join(" - ")).filter(Boolean).join("\n");
-      return { title: `${rowNumberById.get(String(row.id)) || ""} - ${receipt ? (level === "sub" ? "پرداختی" : "دریافتی") : "صورت وضعیت"}`, fields: [
-        ["پروژه", project ? projectLabel(project) : ""], ["سطح قرارداد", contract ? documentTypeLabel(level) : "نامشخص"], ["قرارداد اصلی", contractNoForRow(parent || (level === "main" ? contract : null))], ["قرارداد فرعی", level === "sub" ? contractNoForRow(contract) : ""], ["موضوع قرارداد", general.contractSubject || parent?.general?.contractSubject || source.contract_subject], ["کارفرمای اصلی", general.mainEmployer || parent?.general?.mainEmployer], ["واگذارنده / کارفرما", general.employerAssignor], ["مجری / شرکت", general.executor], ["اعضای مشارکت", general.companyMembers], ["شروع قرارداد", calendar.startDate], ["پایان قرارداد", calendar.endDate],
+      return { title: `${index + 1} - ${receipt ? (level === "sub" ? "پرداختی" : "دریافتی") : "صورت وضعیت"}`, fields: [
+        ["پروژه", project ? projectLabel(project) : ""], ["سطح قرارداد", contract ? documentTypeLabel(level) : "نامشخص"], ["قرارداد اصلی", contractNoForRow(parent || (level === "main" ? contract : null))], ["قرارداد فرعی", level === "sub" ? contractNoForRow(contract) : ""], ["موضوع قرارداد", reportMode === "project" ? "" : (general.contractSubject || parent?.general?.contractSubject || source.contract_subject)], ["کارفرمای اصلی", general.mainEmployer || parent?.general?.mainEmployer], ["واگذارنده / کارفرما", general.employerAssignor], ["مجری / شرکت", general.executor], ["اعضای مشارکت", general.companyMembers], ["شروع قرارداد", calendar.startDate], ["پایان قرارداد", calendar.endDate],
         ["شماره", row.number], ["تاریخ", row.date], ["تاریخ میلادی", source.gregorian_date], ["عنوان صورت وضعیت", source.title || source.statement_title], ["ارز", unit], ["منشأ ارز", source.currency_source_label || row.currencySourceLabel || readItemLabel(currencySourceById.get(String(row.currencySourceId)))],
         ...(receipt ? [["بابت", bases], ["مبلغ خالص دریافت / پرداخت", amount(source.received_amount ?? row.receiptAmount)], ["مبلغ ارزی", amount(source.received_amount_foreign)], ["مبلغ VAT", source.vat_amount == null ? "" : `${formatMoney(source.vat_amount)} ${source.vat_currency_label || readItemLabel(currencyById.get(String(source.vat_currency_id))) || "ریال"}`], ["منشأ ارز VAT", source.vat_currency_source_label || readItemLabel(currencySourceById.get(String(source.vat_currency_source_id)))], ["توضیحات", source.description || row.description], ["شرح ریالی", source.rial_description || row.rialDescription]] : [["مبلغ ناخالص", amount(source.gross_amount ?? row.grossAmount)], ["استهلاک پیش‌پرداخت", amount(source.prepayment_depreciation)], ["درصد سپرده بیمه", source.insurance_deposit_percent], ["سپرده بیمه", amount(source.insurance_deposit)], ["درصد سپرده حسن انجام کار", source.performance_deposit_percent], ["سپرده حسن انجام کار", amount(source.performance_deposit)], ["سایر کسورات", deductions], ["خالص بدون VAT", amount(source.net_without_vat)], ["وضعیت VAT", source.vat_status === "has" ? "دارد" : source.vat_status === "none" ? "ندارد" : source.vat_status], ["درصد VAT", source.vat_percent], ["مبلغ VAT", amount(source.vat_amount)], ["خالص با VAT", amount(source.net_with_vat)], ["شرح", source.description || row.description], ["توضیحات", source.statement_notes]]),
         ["اسناد مرتبط", Array.isArray(source.related_letter_ids) ? source.related_letter_ids.join("، ") : ""], ["فایل‌های پیوست", Array.isArray(source.uploaded_files) ? source.uploaded_files.map((file) => file.name).filter(Boolean).join("، ") : ""],
       ] };
     });
-    openFinancialWorksheetPrintPreview({ title: "گزارش کاربرگ", headers, rows, reportDetails, reportInfo: [[reportMode === "project" ? "پروژه" : "بازه تاریخ", reportMode === "project" ? projectLabel(selectedProject) : `از ${reportFrom} تا ${reportTo}`], ["نوع قرارداد", reportLevels.map(documentTypeLabel).join("، ")], ["اطلاعات", reportTypes.map((type) => ({ statement: "صورت وضعیت", receipts: "دریافتی‌ها", payments: "پرداختی‌ها" })[type]).join("، ")], ["تعداد موارد", reportRows.length]] });
+    openFinancialWorksheetPrintPreview({ title: "گزارش کاربرگ", headers, rows, reportDetails, reportInfo: [[reportMode === "project" ? "پروژه" : "بازه تاریخ", reportMode === "project" ? projectLabel(selectedProject) : `از ${reportFrom} تا ${reportTo}`], ...(reportMode === "project" ? [["موضوع قرارداد", subjects.join("\n") || "ثبت نشده"]] : []), ["نوع قرارداد", reportLevels.map(documentTypeLabel).join("، ")], ["اطلاعات", reportTypes.map((type) => ({ statement: "صورت وضعیت", receipts: "دریافتی‌ها", payments: "پرداختی‌ها" })[type]).join("، ")], ["تعداد موارد", reportRows.length]] });
   };
   const renderVatOption = (value, label) => (
     <label className="inline-flex h-10 items-center gap-2 rounded-xl border border-black/10 bg-white px-3 text-xs font-semibold transition hover:bg-black/[0.03] dark:border-neutral-700 dark:bg-neutral-800 dark:hover:bg-neutral-700">
