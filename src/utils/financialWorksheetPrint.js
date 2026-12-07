@@ -23,7 +23,7 @@ export function openFinancialWorksheetPrintPreview({ title, project, contract, h
     const type = detail.type || "details";
     if (!detailGroups.has(type)) detailGroups.set(type, { title: detail.typeLabel || "جزئیات ثبت‌شده", rows: [] });
     const group = detailGroups.get(type);
-    group.rows.push({ number: group.rows.length + 1, fields: detail.fields || [] });
+    group.rows.push({ number: detail.rowNumber || group.rows.length + 1, fields: detail.fields || [] });
   });
   const detailOrder = { statement: 0, receipts: 1, payments: 2 };
   const orderedDetailGroups = [...detailGroups.entries()].sort(([left], [right]) => (detailOrder[left] ?? 9) - (detailOrder[right] ?? 9)).map(([, group]) => group);
@@ -60,14 +60,13 @@ export function openFinancialWorksheetPrintPreview({ title, project, contract, h
 <style>
   @font-face { font-family: Vazir; src: url("${origin}/fonts/Vazir.woff2") format("woff2"); font-weight: 400; }
   @font-face { font-family: Vazir; src: url("${origin}/fonts/Vazir-Bold.woff2") format("woff2"); font-weight: 700; }
-  @page { size: A4; margin: 8mm; }
+  @page { size: A4 landscape; margin: 7mm; }
   * { box-sizing: border-box; }
   body { margin: 0; background: #eef1f4; color: #16202a; font-family: Vazir, Tahoma, Arial, sans-serif; font-size: 10px; line-height: 1.6; }
   .toolbar { position: sticky; top: 0; z-index: 20; display: flex; justify-content: center; gap: 8px; padding: 12px; background: rgba(238,241,244,.96); border-bottom: 1px solid #d7dde3; }
   .toolbar button { min-height: 38px; border: 1px solid #17212b; border-radius: 9px; padding: 0 16px; background: #17212b; color: #fff; font: 700 13px Vazir, Tahoma, sans-serif; cursor: pointer; }
   .toolbar button.secondary { background: #fff; color: #17212b; }
-  .sheet { width: 210mm; min-height: 297mm; margin: 14px auto; padding: 8mm; background: #fff; box-shadow: 0 10px 35px rgba(20,30,40,.12); display: flex; flex-direction: column; }
-  .sheet.report-sheet { width: min(285mm, calc(100vw - 32px)); min-height: 201mm; }
+  .sheet { width: min(285mm, calc(100vw - 32px)); min-height: 201mm; margin: 14px auto; padding: 8mm; background: #fff; box-shadow: 0 10px 35px rgba(20,30,40,.12); display: flex; flex-direction: column; }
   .header { display: grid; grid-template-columns: 56mm 1fr 56mm; align-items: center; min-height: 21mm; border: 1.5px solid #182531; border-radius: 11px; overflow: hidden; }
   .logo { display: flex; height: 100%; align-items: center; justify-content: center; padding: 4px; border-left: 1px solid #d5dbe0; }
   .logo img { width: 38mm; max-height: 18mm; object-fit: contain; }
@@ -104,7 +103,9 @@ export function openFinancialWorksheetPrintPreview({ title, project, contract, h
   .footer { display: flex; justify-content: space-between; gap: 10px; margin-top: auto; padding-top: 7px; border-top: 1px solid #d9e0e5; color: #75818b; font-size: 8.5px; }
   @media print {
     body { background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    ${reportDetails?.length ? "@page { size: A4 landscape; margin: 7mm; } .detail-table-wrap { overflow: visible; } .detail-table { width: 100%; min-width: 0; table-layout: fixed; } .detail-table th, .detail-table td { min-width: 0; padding: 3px 4px; font-size: 7px; }" : ""}
+    .detail-table-wrap { overflow: visible; }
+    .detail-table { width: 100%; min-width: 0; table-layout: fixed; }
+    .detail-table th, .detail-table td { min-width: 0; padding: 3px 4px; font-size: 7px; }
     .toolbar { display: none; }
     .sheet { width: auto; min-height: 0; margin: 0; padding: 0; box-shadow: none; display: block; }
     .sheet.report-sheet { width: auto; min-height: 0; margin: 0; padding: 0; box-shadow: none; display: block; }
