@@ -5,9 +5,9 @@ const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (character
 const fa = (value) => String(value ?? "").replace(/\d/g, (digit) => "۰۱۲۳۴۵۶۷۸۹"[digit]);
 const printValue = (value) => escapeHtml(fa(typeof value === "number" ? value.toLocaleString("en-US") : value === "" || value == null ? "—" : value));
 
-export function openFinancialWorksheetPrintPreview({ title, project, contract, headers, rows }) {
+export function openFinancialWorksheetPrintPreview({ title, project, contract, headers, rows, reportInfo, reportDetails }) {
   const preview = window.open("", "_blank", "width=1150,height=850");
-  if (!preview) return;
+  if (!preview) { window.alert("لطفاً باز شدن پنجره پیش‌نمایش را در مرورگر مجاز کنید."); return; }
 
   const origin = window.location.origin;
   const now = new Date();
@@ -17,6 +17,7 @@ export function openFinancialWorksheetPrintPreview({ title, project, contract, h
   const safeTitle = escapeHtml(title);
   const tableRows = details.length ? details.map((row) => `<tr>${headers.map((_, index) => `<td>${printValue(row[index])}</td>`).join("")}</tr>`).join("")
     : `<tr><td colspan="${headers.length}">ردیفی ثبت نشده است.</td></tr>`;
+  const cards = (fields) => fields.filter(([, value]) => value !== undefined && value !== null && String(value).trim() !== "").map(([label, value]) => `<div class="info-card"><div class="label">${escapeHtml(label)}</div><div class="value">${printValue(value)}</div></div>`).join("");
 
   const html = `<!doctype html>
 <html lang="fa" dir="rtl"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
@@ -48,6 +49,10 @@ export function openFinancialWorksheetPrintPreview({ title, project, contract, h
   .info-card:last-child { border-left: 0; }
   .label { font-size: 9px; font-weight: 700; }
   .value { margin-top: 2px; color: #17232d; font-size: 10px; font-weight: 700; overflow-wrap: anywhere; }
+  .report-detail { margin-top: 10px; break-inside: avoid; }
+  .report-detail .info-grid { grid-template-columns: repeat(3, 1fr); }
+  .report-detail .info-card { border-bottom: 1px solid #e1e6ea; }
+  .value { white-space: pre-line; }
   table { width: 100%; border-collapse: separate; border-spacing: 0; border: 1px solid #d7dfe5; border-radius: 11px; }
   th, td { padding: 6px; text-align: center; vertical-align: middle; border-bottom: 1px solid #e3e8ec; border-left: 1px solid #e3e8ec; overflow-wrap: anywhere; white-space: pre-line; }
   th { background: #eef3f6; color: #293945; font-size: 9px; font-weight: 700; }
@@ -83,7 +88,7 @@ export function openFinancialWorksheetPrintPreview({ title, project, contract, h
       <div class="title"><h1>فرم کاربرگ مالی</h1><p>گزارش رسمی اطلاعات ${safeTitle}</p></div>
       <div class="document-meta"><div><span>تاریخ:</span><strong>${escapeHtml(reportDate)}</strong></div><div><span>ساعت:</span><strong>${escapeHtml(reportTime)}</strong></div></div>
     </header>
-    ${project || contract ? `<section><h2 class="section-title">مشخصات کاربرگ</h2><div class="info-grid">
+    ${reportInfo?.length ? `<section><h2 class="section-title">مشخصات گزارش</h2><div class="info-grid">${cards(reportInfo)}</div></section>` : project || contract ? `<section><h2 class="section-title">مشخصات کاربرگ</h2><div class="info-grid">
       <div class="info-card"><div class="label">پروژه</div><div class="value">${printValue(project)}</div></div>
       <div class="info-card"><div class="label">قرارداد</div><div class="value">${printValue(contract)}</div></div>
       <div class="info-card"><div class="label">بخش</div><div class="value">${safeTitle}</div></div>
@@ -93,6 +98,7 @@ export function openFinancialWorksheetPrintPreview({ title, project, contract, h
       <tbody>${tableRows}</tbody>
       </table>
     </section>
+    ${reportDetails?.length ? `<section><h2 class="section-title">جزئیات ثبت‌شده</h2>${reportDetails.map((detail) => `<div class="report-detail"><h3 class="section-title">${printValue(detail.title)}</h3><div class="info-grid">${cards(detail.fields)}</div></div>`).join("")}</section>` : ""}
     <footer class="footer"><span>سامانه فرآیندهای یکپارچه شرکت ایده پویان انرژی</span><span>${escapeHtml(reportTime)} - ${escapeHtml(reportDate)}</span></footer>
   </article>
 </body></html>`;
