@@ -25,7 +25,9 @@ export function openFinancialWorksheetPrintPreview({ title, project, contract, h
     const group = detailGroups.get(type);
     group.rows.push({ number: group.rows.length + 1, fields: detail.fields || [] });
   });
-  const detailTables = [...detailGroups.values()].map(({ title, rows: detailRows }) => {
+  const detailOrder = { statement: 0, receipts: 1, payments: 2 };
+  const orderedDetailGroups = [...detailGroups.entries()].sort(([left], [right]) => (detailOrder[left] ?? 9) - (detailOrder[right] ?? 9)).map(([, group]) => group);
+  const detailTables = orderedDetailGroups.map(({ title, rows: detailRows }) => {
     const labels = [...new Set(detailRows.flatMap((row) => row.fields.filter(([, value]) => value !== undefined && value !== null && String(value).trim() !== "").map(([label]) => label)))];
     const moneyLabels = labels.filter((label) => !/درصد/.test(label) && /مبلغ|ناخالص|استهلاک|سپرده بیمه|سپرده حسن|خالص/.test(label));
     const totals = new Map(moneyLabels.map((label) => [label, new Map()]));
@@ -65,6 +67,7 @@ export function openFinancialWorksheetPrintPreview({ title, project, contract, h
   .toolbar button { min-height: 38px; border: 1px solid #17212b; border-radius: 9px; padding: 0 16px; background: #17212b; color: #fff; font: 700 13px Vazir, Tahoma, sans-serif; cursor: pointer; }
   .toolbar button.secondary { background: #fff; color: #17212b; }
   .sheet { width: 210mm; min-height: 297mm; margin: 14px auto; padding: 8mm; background: #fff; box-shadow: 0 10px 35px rgba(20,30,40,.12); display: flex; flex-direction: column; }
+  .sheet.report-sheet { width: min(285mm, calc(100vw - 32px)); min-height: 201mm; }
   .header { display: grid; grid-template-columns: 56mm 1fr 56mm; align-items: center; min-height: 21mm; border: 1.5px solid #182531; border-radius: 11px; overflow: hidden; }
   .logo { display: flex; height: 100%; align-items: center; justify-content: center; padding: 4px; border-left: 1px solid #d5dbe0; }
   .logo img { width: 38mm; max-height: 18mm; object-fit: contain; }
@@ -104,6 +107,7 @@ export function openFinancialWorksheetPrintPreview({ title, project, contract, h
     ${reportDetails?.length ? "@page { size: A4 landscape; margin: 7mm; } .detail-table-wrap { overflow: visible; } .detail-table { width: 100%; min-width: 0; table-layout: fixed; } .detail-table th, .detail-table td { min-width: 0; padding: 3px 4px; font-size: 7px; }" : ""}
     .toolbar { display: none; }
     .sheet { width: auto; min-height: 0; margin: 0; padding: 0; box-shadow: none; display: block; }
+    .sheet.report-sheet { width: auto; min-height: 0; margin: 0; padding: 0; box-shadow: none; display: block; }
     thead { display: table-header-group; }
     tfoot { display: table-row-group; }
     tr { break-inside: avoid; }
@@ -112,6 +116,7 @@ export function openFinancialWorksheetPrintPreview({ title, project, contract, h
   }
   @media screen and (max-width: 900px) {
     .sheet { width: calc(100% - 20px); min-height: auto; padding: 18px; }
+    .sheet.report-sheet { width: calc(100% - 20px); min-height: auto; padding: 18px; }
     .header { grid-template-columns: 1fr; }
     .logo, .document-meta { border: 0; border-bottom: 1px solid #d5dbe0; }
     .info-grid { grid-template-columns: 1fr; }
@@ -121,7 +126,7 @@ export function openFinancialWorksheetPrintPreview({ title, project, contract, h
   }
 </style></head><body>
   <div class="toolbar"><button id="print-document" type="button">چاپ / ذخیره PDF</button><button id="close-preview" class="secondary" type="button">بستن پیش‌نمایش</button></div>
-  <article class="sheet">
+  <article class="sheet${reportDetails?.length ? " report-sheet" : ""}">
     <header class="header">
       <div class="logo"><img src="${origin}/images/IPEC%20Logo%20-%20mini%20(1).png" alt="IPEC" /></div>
       <div class="title"><h1>\u06a9\u0627\u0631\u0628\u0631\u06af \u0645\u0627\u0644\u06cc</h1><p>\u0633\u0627\u0645\u0627\u0646 \u0641\u0631\u0622\u06cc\u0646\u062f\u0647\u0627\u06cc \u06cc\u06a9\u067e\u0627\u0631\u0686\u0647 (IPS) \u0634\u0631\u06a9\u062a \u0627\u06cc\u062f\u0647 \u067e\u0648\u06cc\u0627\u0646 \u0627\u0646\u0631\u0698\u06cc</p></div>
@@ -132,12 +137,12 @@ export function openFinancialWorksheetPrintPreview({ title, project, contract, h
       <div class="info-card"><div class="label">قرارداد</div><div class="value">${printValue(contract)}</div></div>
       <div class="info-card"><div class="label">بخش</div><div class="value">${safeTitle}</div></div>
     </div></section>` : ""}
-    <section><h2 class="section-title">جزئیات ${safeTitle}</h2>
+    ${!reportInfo?.length ? `<section><h2 class="section-title">جزئیات ${safeTitle}</h2>
       <table>${headers.length === 7 ? '<colgroup><col style="width:5%"><col style="width:14%"><col style="width:10%"><col style="width:31%"><col style="width:14%"><col style="width:13%"><col style="width:13%"></colgroup>' : ""}<thead><tr>${headers.map((header) => `<th>${escapeHtml(header)}</th>`).join("")}</tr></thead>
       <tbody>${tableRows}</tbody>
       </table>
-    </section>
-    ${reportDetails?.length ? `<section><h2 class="section-title">جزئیات ثبت‌شده</h2>${detailTables}</section>` : ""}
+    </section>` : ""}
+    ${reportDetails?.length ? `<section>${detailTables}</section>` : ""}
     <footer class="footer"><span>سامانه فرآیندهای یکپارچه شرکت ایده پویان انرژی</span><span>${escapeHtml(reportTime)} - ${escapeHtml(reportDate)}</span></footer>
   </article>
 </body></html>`;

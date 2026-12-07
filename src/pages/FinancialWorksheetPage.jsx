@@ -1278,6 +1278,19 @@ ${number}`;
         ["اسناد مرتبط", Array.isArray(source.related_letter_ids) ? source.related_letter_ids.join("، ") : ""], ["فایل‌های پیوست", Array.isArray(source.uploaded_files) ? source.uploaded_files.map((file) => file.name).filter(Boolean).join("، ") : ""],
       ] };
     });
+    const hiddenStatementFields = new Set(["پروژه", "سطح قرارداد", "کارفرمای اصلی", "واگذارنده / کارفرما", "اعضای مشارکت", "شروع قرارداد", "پایان قرارداد", "ارز", "منشأ ارز"]);
+    const compactReportDetails = reportDetails.map((detail) => {
+      if (detail.type !== "statement") return detail;
+      const gregorianDate = detail.fields.find(([label]) => label === "تاریخ میلادی")?.[1];
+      return {
+        ...detail,
+        fields: detail.fields
+          .filter(([label]) => !hiddenStatementFields.has(label) && label !== "تاریخ میلادی")
+          .map(([label, value]) => label === "تاریخ"
+            ? ["تاریخ (شمسی / میلادی)", [value, gregorianDate].filter(Boolean).join("\n")]
+            : [label, value]),
+      };
+    });
     const projectsInReport = [...new Set(reportRows.map((row) => {
       const project = projects.find((item) => String(item.id) === String(row.raw?.project_id ?? row.raw?.projectId));
       return project ? projectLabel(project) : "";
@@ -1295,7 +1308,7 @@ ${number}`;
       ["\u0627\u0637\u0644\u0627\u0639\u0627\u062a", reportTypes.map((type) => ({ statement: "\u0635\u0648\u0631\u062a \u0648\u0636\u0639\u06cc\u062a", receipts: "\u062f\u0631\u06cc\u0627\u0641\u062a\u06cc\u200c\u0647\u0627", payments: "\u067e\u0631\u062f\u0627\u062e\u062a\u06cc\u200c\u0647\u0627" })[type]).join("\u060c ")],
       ["\u062a\u0639\u062f\u0627\u062f \u0645\u0648\u0627\u0631\u062f", reportRows.length],
     ];
-    return { headers, rows, reportDetails, reportInfo };
+    return { headers, rows, reportDetails: compactReportDetails, reportInfo };
   };
   const prepareWorksheetReport = () => {
     const report = buildWorksheetReport();
