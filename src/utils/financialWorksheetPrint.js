@@ -17,7 +17,7 @@ export function openFinancialWorksheetPrintPreview({ title, project, contract, h
   const safeTitle = escapeHtml(title);
   const tableRows = details.length ? details.map((row) => `<tr>${headers.map((_, index) => `<td>${printValue(row[index])}</td>`).join("")}</tr>`).join("")
     : `<tr><td colspan="${headers.length}">ردیفی ثبت نشده است.</td></tr>`;
-  const cards = (fields) => fields.filter(([, value]) => value !== undefined && value !== null && String(value).trim() !== "").map(([label, value]) => `<div class="info-card"><div class="label">${escapeHtml(label)}</div><div class="value">${printValue(value)}</div></div>`).join("");
+  const cards = (fields, wideSubject = false) => fields.filter(([, value]) => value !== undefined && value !== null && String(value).trim() !== "").map(([label, value]) => `<div class="info-card${wideSubject && label === "موضوع قرارداد" ? " info-card-wide" : ""}"><div class="label">${escapeHtml(label)}</div><div class="value">${printValue(value)}</div></div>`).join("");
 
   const html = `<!doctype html>
 <html lang="fa" dir="rtl"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
@@ -46,6 +46,7 @@ export function openFinancialWorksheetPrintPreview({ title, project, contract, h
   .section-title::before { content: ""; width: 3px; height: 14px; border-radius: 4px; background: #1b6c91; }
   .info-grid { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid #d8e0e6; border-radius: 11px; overflow: hidden; }
   .info-card { min-height: 42px; padding: 5px 8px; border-left: 1px solid #e1e6ea; }
+  .info-card-wide { grid-column: span 2; }
   .info-card:last-child { border-left: 0; }
   .label { font-size: 9px; font-weight: 700; }
   .value { margin-top: 2px; color: #17232d; font-size: 10px; font-weight: 700; overflow-wrap: anywhere; }
@@ -78,6 +79,7 @@ export function openFinancialWorksheetPrintPreview({ title, project, contract, h
     .logo, .document-meta { border: 0; border-bottom: 1px solid #d5dbe0; }
     .info-grid { grid-template-columns: 1fr; }
     .info-card { border-left: 0; border-bottom: 1px solid #e1e6ea; }
+    .info-card-wide { grid-column: auto; }
     .info-card:last-child { border-bottom: 0; }
   }
 </style></head><body>
@@ -88,7 +90,7 @@ export function openFinancialWorksheetPrintPreview({ title, project, contract, h
       <div class="title"><h1>فرم کاربرگ مالی</h1><p>گزارش رسمی اطلاعات ${safeTitle}</p></div>
       <div class="document-meta"><div><span>تاریخ:</span><strong>${escapeHtml(reportDate)}</strong></div><div><span>ساعت:</span><strong>${escapeHtml(reportTime)}</strong></div></div>
     </header>
-    ${reportInfo?.length ? `<section><h2 class="section-title">مشخصات گزارش</h2><div class="info-grid">${cards(reportInfo)}</div></section>` : project || contract ? `<section><h2 class="section-title">مشخصات کاربرگ</h2><div class="info-grid">
+    ${reportInfo?.length ? `<section><h2 class="section-title">مشخصات گزارش</h2><div class="info-grid">${cards(reportInfo, true)}</div></section>` : project || contract ? `<section><h2 class="section-title">مشخصات کاربرگ</h2><div class="info-grid">
       <div class="info-card"><div class="label">پروژه</div><div class="value">${printValue(project)}</div></div>
       <div class="info-card"><div class="label">قرارداد</div><div class="value">${printValue(contract)}</div></div>
       <div class="info-card"><div class="label">بخش</div><div class="value">${safeTitle}</div></div>
