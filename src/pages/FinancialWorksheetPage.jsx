@@ -480,6 +480,7 @@ export default function FinancialWorksheetPage() {
   const [reportMode, setReportMode] = useState("project");
   const [reportProject, setReportProject] = useState("");
   const [reportSearch, setReportSearch] = useState("");
+  const [reportProjectListOpen, setReportProjectListOpen] = useState(false);
   const [reportFrom, setReportFrom] = useState("");
   const [reportTo, setReportTo] = useState("");
   const [reportLevels, setReportLevels] = useState([]);
@@ -2123,11 +2124,13 @@ export default function FinancialWorksheetPage() {
               </div>
               {reportMode === "project" ? <div className="mt-3 space-y-2">
                 <label className="block text-xs text-neutral-600 dark:text-neutral-300" htmlFor="report-project-search">جستجوی پروژه</label>
-                <input id="report-project-search" value={reportSearch} onChange={(event) => setReportSearch(event.target.value)} placeholder="نام یا کد پروژه" className="h-10 w-full rounded-xl border border-black/10 bg-white px-3 text-sm outline-none focus:ring-2 focus:ring-orange-400 dark:border-white/15 dark:bg-neutral-800" />
-                <select aria-label="انتخاب پروژه" value={reportProject} onChange={(event) => setReportProject(event.target.value)} disabled={projectsLoading} className="h-10 w-full rounded-xl border border-black/10 bg-white px-3 text-sm dark:border-white/15 dark:bg-neutral-800">
-                  <option value="">{projectsLoading ? "در حال بارگذاری..." : "انتخاب پروژه"}</option>
-                  {(Array.isArray(projects) ? projects : []).filter((project) => String(project.id) === reportProject || projectLabel(project).toLowerCase().includes(reportSearch.trim().toLowerCase())).map((project) => <option key={String(project.id)} value={String(project.id)}>{projectLabel(project)}</option>)}
-                </select>
+                <div className="relative">
+                  <input id="report-project-search" role="combobox" aria-expanded={reportProjectListOpen} aria-controls="report-project-options" autoComplete="off" value={reportSearch} onFocus={() => setReportProjectListOpen(true)} onBlur={() => setReportProjectListOpen(false)} onKeyDown={(event) => { if (event.key === "Escape") setReportProjectListOpen(false); }} onChange={(event) => { setReportSearch(event.target.value); setReportProject(""); setReportProjectListOpen(true); }} disabled={projectsLoading} placeholder={projectsLoading ? "در حال بارگذاری..." : "جستجو و انتخاب پروژه"} className="h-10 w-full rounded-xl border border-black/10 bg-white px-3 text-sm outline-none focus:ring-2 focus:ring-orange-400 dark:border-white/15 dark:bg-neutral-800" />
+                  {reportProjectListOpen && <div id="report-project-options" role="listbox" className="absolute inset-x-0 top-full z-10 mt-1 max-h-48 overflow-y-auto rounded-xl border border-black/10 bg-white p-1 shadow-lg dark:border-white/15 dark:bg-neutral-800">
+                    {(Array.isArray(projects) ? projects : []).filter((project) => /^\d{3}$/.test(toEnDigits(project?.code || "").trim()) && toEnDigits(projectLabel(project)).toLowerCase().includes(toEnDigits(reportProject ? "" : reportSearch).trim().toLowerCase())).map((project) => <button key={String(project.id)} type="button" role="option" aria-selected={String(project.id) === reportProject} onMouseDown={(event) => event.preventDefault()} onClick={() => { setReportProject(String(project.id)); setReportSearch(projectLabel(project)); setReportProjectListOpen(false); }} className="block w-full rounded-lg px-3 py-2 text-right text-sm hover:bg-neutral-100 dark:hover:bg-white/10">{projectLabel(project)}</button>)}
+                    {!(Array.isArray(projects) ? projects : []).some((project) => /^\d{3}$/.test(toEnDigits(project?.code || "").trim()) && toEnDigits(projectLabel(project)).toLowerCase().includes(toEnDigits(reportProject ? "" : reportSearch).trim().toLowerCase())) && <div className="px-3 py-2 text-sm text-neutral-500">پروژه‌ای یافت نشد</div>}
+                  </div>}
+                </div>
               </div> : <div className="mt-3 grid grid-cols-2 gap-3">
                 <div><div className="mb-1 text-xs text-neutral-600 dark:text-neutral-300">از تاریخ</div><JalaliPopupDatePicker value={reportFrom} onChange={setReportFrom} /></div>
                 <div><div className="mb-1 text-xs text-neutral-600 dark:text-neutral-300">تا تاریخ</div><JalaliPopupDatePicker value={reportTo} onChange={setReportTo} /></div>
@@ -2141,6 +2144,9 @@ export default function FinancialWorksheetPage() {
               <legend className="px-1 text-sm font-semibold">اطلاعات گزارش</legend>
               <div className="flex flex-wrap gap-5 text-sm">{[["statement", "صورت وضعیت"], ["receipts", "دریافتی‌ها"], ["payments", "پرداختی‌ها"]].map(([value, label]) => <label key={value} className="flex cursor-pointer items-center gap-2"><input type="checkbox" checked={reportTypes.includes(value)} onChange={() => setReportTypes((current) => current.includes(value) ? current.filter((item) => item !== value) : [...current, value])} />{label}</label>)}</div>
             </fieldset>
+            <div className="flex justify-end border-t border-black/10 pt-4 dark:border-white/10">
+              <button type="button" disabled title="در مرحله بعد فعال می‌شود" className="rounded-xl bg-neutral-900 px-4 py-2.5 text-sm font-medium text-white opacity-50 dark:bg-white dark:text-neutral-900">تهیه گزارش</button>
+            </div>
           </div>
         </section>
       </div>}
