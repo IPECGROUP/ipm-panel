@@ -65,14 +65,14 @@ export function openFinancialWorksheetPrintPreview({ title, project, contract, h
   .toolbar button { min-height: 38px; border: 1px solid #17212b; border-radius: 9px; padding: 0 16px; background: #17212b; color: #fff; font: 700 13px Vazir, Tahoma, sans-serif; cursor: pointer; }
   .toolbar button.secondary { background: #fff; color: #17212b; }
   .sheet { width: 210mm; min-height: 297mm; margin: 14px auto; padding: 8mm; background: #fff; box-shadow: 0 10px 35px rgba(20,30,40,.12); display: flex; flex-direction: column; }
-  .header { display: grid; grid-template-columns: 44mm 1fr 44mm; align-items: center; min-height: 21mm; border: 1.5px solid #182531; border-radius: 11px; overflow: hidden; }
+  .header { display: grid; grid-template-columns: 56mm 1fr 56mm; align-items: center; min-height: 21mm; border: 1.5px solid #182531; border-radius: 11px; overflow: hidden; }
   .logo { display: flex; height: 100%; align-items: center; justify-content: center; padding: 4px; border-left: 1px solid #d5dbe0; }
   .logo img { width: 38mm; max-height: 18mm; object-fit: contain; }
   .title { padding: 5px 10px; text-align: center; }
   .title h1 { margin: 0; color: #13212d; font-size: 17px; line-height: 1.4; }
   .title p { margin: 2px 0 0; color: #61707d; font-size: 9px; }
-  .document-meta { height: 100%; display: grid; align-content: center; gap: 2px; padding: 5px 8px; border-right: 1px solid #d5dbe0; }
-  .document-meta div { display: flex; justify-content: space-between; gap: 6px; }
+  .document-meta { height: 100%; display: flex; align-items: center; justify-content: center; padding: 5px 8px; border-right: 1px solid #d5dbe0; }
+  .document-meta div { display: flex; flex-wrap: nowrap; align-items: center; justify-content: center; gap: 4px; text-align: center; white-space: nowrap; font-size: 9px; }
   .document-meta span, .label { color: #6b7782; }
   section { margin-top: 9px; }
   .section-title { display: flex; align-items: center; gap: 6px; margin: 0 0 5px; color: #172734; font-size: 11px; font-weight: 700; }
@@ -123,11 +123,11 @@ export function openFinancialWorksheetPrintPreview({ title, project, contract, h
   <div class="toolbar"><button id="print-document" type="button">چاپ / ذخیره PDF</button><button id="close-preview" class="secondary" type="button">بستن پیش‌نمایش</button></div>
   <article class="sheet">
     <header class="header">
-      <div class="logo"><img src="${origin}/images/IPEC%20Persian%20Energy%20Process%20Logo.webp" alt="IPEC" /></div>
-      <div class="title"><h1>فرم کاربرگ مالی</h1><p>گزارش رسمی اطلاعات ${safeTitle}</p></div>
-      <div class="document-meta"><div><span>تاریخ:</span><strong>${escapeHtml(reportDate)}</strong></div><div><span>ساعت:</span><strong>${escapeHtml(reportTime)}</strong></div></div>
+      <div class="logo"><img src="${origin}/images/IPEC%20Logo%20-%20mini%20(1).png" alt="IPEC" /></div>
+      <div class="title"><h1>\u06a9\u0627\u0631\u0628\u0631\u06af \u0645\u0627\u0644\u06cc</h1><p>\u0633\u0627\u0645\u0627\u0646 \u0641\u0631\u0622\u06cc\u0646\u062f\u0647\u0627\u06cc \u06cc\u06a9\u067e\u0627\u0631\u0686\u0647 (IPS) \u0634\u0631\u06a9\u062a \u0627\u06cc\u062f\u0647 \u067e\u0648\u06cc\u0627\u0646 \u0627\u0646\u0631\u0698\u06cc</p></div>
+      <div class="document-meta"><div><span>\u062a\u0627\u0631\u06cc\u062e \u0648 \u0633\u0627\u0639\u062a:</span><strong>${escapeHtml(reportDate)} - ${escapeHtml(reportTime)}</strong></div></div>
     </header>
-    ${reportInfo?.length ? `<section><h2 class="section-title">مشخصات گزارش</h2><div class="info-grid">${cards(reportInfo, true)}</div></section>` : project || contract ? `<section><h2 class="section-title">مشخصات کاربرگ</h2><div class="info-grid">
+    ${reportInfo?.length ? `<section><h2 class="section-title">\u0645\u0634\u062e\u0635\u0627\u062a \u067e\u0631\u0648\u0698\u0647</h2><div class="info-grid">${cards(reportInfo, true)}</div></section>` : project || contract ? `<section><h2 class="section-title">مشخصات کاربرگ</h2><div class="info-grid">
       <div class="info-card"><div class="label">پروژه</div><div class="value">${printValue(project)}</div></div>
       <div class="info-card"><div class="label">قرارداد</div><div class="value">${printValue(contract)}</div></div>
       <div class="info-card"><div class="label">بخش</div><div class="value">${safeTitle}</div></div>

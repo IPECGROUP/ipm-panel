@@ -1204,21 +1204,55 @@ export default function FinancialWorksheetPage() {
       const date = toEnDigits(row.date || "").replace(/\D/g, "");
       return date && date >= from && date <= to;
     });
-    const exportData = worksheetExportData(reportRows);
-    const subjects = [...new Set(reportRows.map((row) => {
-      const contract = contractById.get(String(row.contractId));
+    const reportContracts = reportMode === "project"
+      ? contractRows.filter((contract) => {
+          const level = documentTypeForContract(contract);
+          const parent = contractById.get(String(contract?.parentContractId || contract?.parent_contract_id || ""));
+          const ownProjectId = String(contract?.projectId ?? contract?.project_id ?? "");
+          const parentProjectId = String(parent?.projectId ?? parent?.project_id ?? "");
+          return reportLevels.includes(level) && (ownProjectId === reportProject || parentProjectId === reportProject);
+        })
+      : [...new Set(reportRows.map((row) => String(row.contractId)))].map((id) => contractById.get(id)).filter(Boolean);
+    const contractMetadata = reportContracts.map((contract) => {
+      const level = documentTypeForContract(contract);
+      const general = contract?.general || {};
+      const calendar = contract?.calendar || {};
+      const financial = contract?.financial || {};
       const parent = contractById.get(String(contract?.parentContractId || contract?.parent_contract_id || ""));
-      const subject = contract?.general?.contractSubject || parent?.general?.contractSubject || row.raw?.contract_subject;
-      const number = row.raw?.contract_no || contractNoForRow(contract);
-      return subject ? [number, subject].filter(Boolean).join(" - ") : "";
-    }).filter(Boolean))];
+      const no = contractNoForRow(contract);
+      const subject = general.contractSubject || parent?.general?.contractSubject || "";
+      const company = level === "sub" ? general.executor : (general.employerAssignor || general.mainEmployer || general.executor);
+      const amountTotals = new Map();
+      [...(Array.isArray(financial.contractAmounts) ? financial.contractAmounts : []), ...(Array.isArray(financial.appendices) ? financial.appendices : [])].forEach((item) => {
+        if (item?.amount === "" || item?.amount == null) return;
+        const currency = item.currencyLabel || item.currency_label || readItemLabel(currencyById.get(String(item.currencyId ?? item.currency_id ?? ""))) || "\u0631\u06cc\u0627\u0644";
+        amountTotals.set(currency, (amountTotals.get(currency) || 0) + parseAmountInput(item.amount));
+      });
+      const amount = [...amountTotals].map(([currency, value]) => `${toFaDigits(formatMoney(value))} ${currency}`).join("\u060c ");
+      const vatValues = reportRows.filter((row) => String(row.contractId) === String(contract.id)).map((row) => {
+        const source = row.raw || {};
+        const vatStatus = source.vat_status === "has" ? "\u062f\u0627\u0631\u062f" : source.vat_status === "none" ? "\u0646\u062f\u0627\u0631\u062f" : Number(source.vat_amount) > 0 ? "\u062f\u0627\u0631\u062f" : "";
+        if (!vatStatus) return "";
+        const percent = Number(source.vat_percent) > 0 ? ` - ${toFaDigits(source.vat_percent)}\u066a` : "";
+        return `${vatStatus}${percent}`;
+      }).filter(Boolean);
+      const storedVat = financial.vatStatus ?? financial.vat_status ?? "";
+      if (!vatValues.length && storedVat) vatValues.push(storedVat === "has" ? "\u062f\u0627\u0631\u062f" : storedVat === "none" ? "\u0646\u062f\u0627\u0631\u062f" : String(storedVat));
+      const storedPercent = financial.vatPercent ?? financial.vat_percent;
+      if (!vatValues.length && storedPercent != null && Number(storedPercent) > 0) vatValues.push(`\u062f\u0627\u0631\u062f - ${toFaDigits(storedPercent)}\u066a`);
+      return { no, subject, company, start: calendar.startDate || "", end: calendar.endDate || "", amount, vat: [...new Set(vatValues)].join("\u060c ") || "\u062b\u0628\u062a \u0646\u0634\u062f\u0647" };
+    });
+    const metaLines = (key) => contractMetadata.map((item) => item[key] ? [item.no ? toFaDigits(item.no) : "", item[key]].filter(Boolean).join(" - ") : "").filter(Boolean).join("\n") || "\u062b\u0628\u062a \u0646\u0634\u062f\u0647";
+    const subjects = [...new Set(contractMetadata.map((item) => [item.no ? toFaDigits(item.no) : "", item.subject].filter(Boolean).join(" - ")).filter(Boolean))];
+    const exportData = worksheetExportData(reportRows);
     const headers = reportMode === "project" ? exportData.headers.filter((_, index) => index !== 3) : exportData.headers;
     const rows = exportData.rows.map((row, index) => {
       const numbered = [index + 1, ...row.slice(1)];
       if (reportMode !== "project") return numbered;
       const contract = contractById.get(String(reportRows[index].contractId));
       const number = reportRows[index].raw?.contract_no || contractNoForRow(contract);
-      if (number) numbered[2] += `\n${number}`;
+      if (number) numbered[2] += `
+${number}`;
       return numbered.filter((_, column) => column !== 3);
     });
     const reportDetails = reportRows.map((row, index) => {
@@ -1244,7 +1278,23 @@ export default function FinancialWorksheetPage() {
         ["اسناد مرتبط", Array.isArray(source.related_letter_ids) ? source.related_letter_ids.join("، ") : ""], ["فایل‌های پیوست", Array.isArray(source.uploaded_files) ? source.uploaded_files.map((file) => file.name).filter(Boolean).join("، ") : ""],
       ] };
     });
-    const reportInfo = [[reportMode === "project" ? "پروژه" : "بازه تاریخ", reportMode === "project" ? projectLabel(selectedProject) : `از ${reportFrom} تا ${reportTo}`], ...(reportMode === "project" ? [["موضوع قرارداد", subjects.join("\n") || "ثبت نشده"]] : []), ["نوع قرارداد", reportLevels.map(documentTypeLabel).join("، ")], ["اطلاعات", reportTypes.map((type) => ({ statement: "صورت وضعیت", receipts: "دریافتی‌ها", payments: "پرداختی‌ها" })[type]).join("، ")], ["تعداد موارد", reportRows.length]];
+    const projectsInReport = [...new Set(reportRows.map((row) => {
+      const project = projects.find((item) => String(item.id) === String(row.raw?.project_id ?? row.raw?.projectId));
+      return project ? projectLabel(project) : "";
+    }).filter(Boolean))];
+    const reportInfo = [
+      [reportMode === "project" ? "\u067e\u0631\u0648\u0698\u0647" : "\u0628\u0627\u0632\u0647 \u062a\u0627\u0631\u06cc\u062e", reportMode === "project" ? projectLabel(selectedProject) : `\u0627\u0632 ${reportFrom} \u062a\u0627 ${reportTo}`],
+      ...(reportMode === "date" ? [["\u067e\u0631\u0648\u0698\u0647\u200c\u0647\u0627", projectsInReport.join("\n") || "\u062b\u0628\u062a \u0646\u0634\u062f\u0647"]] : []),
+      ["\u0645\u0648\u0636\u0648\u0639 \u0642\u0631\u0627\u0631\u062f\u0627\u062f", subjects.join("\n") || "\u062b\u0628\u062a \u0646\u0634\u062f\u0647"],
+      ["\u0634\u0631\u06a9\u062a", metaLines("company")],
+      ["\u062a\u0627\u0631\u06cc\u062e \u0634\u0631\u0648\u0639", metaLines("start")],
+      ["\u062a\u0627\u0631\u06cc\u062e \u067e\u0627\u06cc\u0627\u0646", metaLines("end")],
+      ["\u0645\u0628\u0644\u063a \u0642\u0631\u0627\u0631\u062f\u0627\u062f", metaLines("amount")],
+      ["\u0627\u0631\u0632\u0634 \u0627\u0641\u0632\u0648\u062f\u0647 (VAT)", contractMetadata.map((item) => [item.no ? toFaDigits(item.no) : "", item.vat].filter(Boolean).join(" - ")).join("\n") || "\u062b\u0628\u062a \u0646\u0634\u062f\u0647"],
+      ["\u0646\u0648\u0639 \u0642\u0631\u0627\u0631\u062f\u0627\u062f", reportLevels.map(documentTypeLabel).join("\u060c ")],
+      ["\u0627\u0637\u0644\u0627\u0639\u0627\u062a", reportTypes.map((type) => ({ statement: "\u0635\u0648\u0631\u062a \u0648\u0636\u0639\u06cc\u062a", receipts: "\u062f\u0631\u06cc\u0627\u0641\u062a\u06cc\u200c\u0647\u0627", payments: "\u067e\u0631\u062f\u0627\u062e\u062a\u06cc\u200c\u0647\u0627" })[type]).join("\u060c ")],
+      ["\u062a\u0639\u062f\u0627\u062f \u0645\u0648\u0627\u0631\u062f", reportRows.length],
+    ];
     return { headers, rows, reportDetails, reportInfo };
   };
   const prepareWorksheetReport = () => {
@@ -2285,12 +2335,13 @@ export default function FinancialWorksheetPage() {
       </Card>
 
       {reportOpen && <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/50 p-4" onClick={() => setReportOpen(false)}>
-        <section role="dialog" aria-modal="true" aria-labelledby="worksheet-report-title" dir="rtl" onClick={(event) => event.stopPropagation()} className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-5 text-neutral-900 shadow-xl dark:bg-neutral-900 dark:text-white">
-          <div className="flex items-center justify-between gap-3 border-b border-black/10 pb-4 dark:border-white/10">
+        <section role="dialog" aria-modal="true" aria-labelledby="worksheet-report-title" dir="rtl" onClick={(event) => event.stopPropagation()} className="flex max-h-[min(88dvh,800px)] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-neutral-200 bg-white text-neutral-900 shadow-2xl dark:border-white/15 dark:bg-neutral-900 dark:text-white">
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-black/10 px-6 py-4 dark:border-white/10">
             <h2 id="worksheet-report-title" className="text-lg font-bold">گزارش کاربرگ</h2>
             <button type="button" onClick={() => setReportOpen(false)} aria-label="بستن" className="grid h-9 w-9 place-items-center rounded-xl bg-black text-xl text-white dark:bg-white dark:text-black">×</button>
           </div>
-          <div className="mt-4 space-y-5">
+          <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+          <div className="space-y-5">
             <fieldset>
               <legend className="mb-2 text-sm font-semibold">مبنای گزارش</legend>
               <div className="flex gap-4 text-sm">
@@ -2301,7 +2352,7 @@ export default function FinancialWorksheetPage() {
                 <label className="block text-xs text-neutral-600 dark:text-neutral-300" htmlFor="report-project-search">جستجوی پروژه</label>
                 <div className="relative">
                   <input id="report-project-search" role="combobox" aria-expanded={reportProjectListOpen} aria-controls="report-project-options" autoComplete="off" value={reportSearch} onFocus={() => setReportProjectListOpen(true)} onBlur={() => setReportProjectListOpen(false)} onKeyDown={(event) => { if (event.key === "Escape") setReportProjectListOpen(false); }} onChange={(event) => { setReportSearch(event.target.value); setReportProject(""); setReportProjectListOpen(true); }} disabled={projectsLoading} placeholder={projectsLoading ? "در حال بارگذاری..." : "جستجو و انتخاب پروژه"} className="h-10 w-full rounded-xl border border-black/10 bg-white px-3 text-sm outline-none focus:ring-2 focus:ring-orange-400 dark:border-white/15 dark:bg-neutral-800" />
-                  {reportProjectListOpen && <div id="report-project-options" role="listbox" className="absolute inset-x-0 top-full z-10 mt-1 max-h-48 overflow-y-auto rounded-xl border border-black/10 bg-white p-1 shadow-lg dark:border-white/15 dark:bg-neutral-800">
+                  {reportProjectListOpen && <div id="report-project-options" role="listbox" className="mt-1 max-h-40 overflow-y-auto rounded-xl border border-black/10 bg-white p-1 shadow-inner dark:border-white/15 dark:bg-neutral-800">
                     {(Array.isArray(projects) ? projects : []).filter((project) => /^\d{3}$/.test(toEnDigits(project?.code || "").trim()) && toEnDigits(projectLabel(project)).toLowerCase().includes(toEnDigits(reportProject ? "" : reportSearch).trim().toLowerCase())).map((project) => <button key={String(project.id)} type="button" role="option" aria-selected={String(project.id) === reportProject} onMouseDown={(event) => event.preventDefault()} onClick={() => { setReportProject(String(project.id)); setReportSearch(projectLabel(project)); setReportProjectListOpen(false); }} className="block w-full rounded-lg px-3 py-2 text-right text-sm hover:bg-neutral-100 dark:hover:bg-white/10">{projectLabel(project)}</button>)}
                     {!(Array.isArray(projects) ? projects : []).some((project) => /^\d{3}$/.test(toEnDigits(project?.code || "").trim()) && toEnDigits(projectLabel(project)).toLowerCase().includes(toEnDigits(reportProject ? "" : reportSearch).trim().toLowerCase())) && <div className="px-3 py-2 text-sm text-neutral-500">پروژه‌ای یافت نشد</div>}
                   </div>}
@@ -2319,10 +2370,11 @@ export default function FinancialWorksheetPage() {
               <legend className="px-1 text-sm font-semibold">اطلاعات گزارش</legend>
               <div className="flex flex-wrap gap-5 text-sm">{[["statement", "صورت وضعیت"], ["receipts", "دریافتی‌ها"], ["payments", "پرداختی‌ها"]].filter(([value]) => (value === "statement" || value === "receipts") ? reportLevels.includes("main") : reportLevels.includes("sub")).map(([value, label]) => <label key={value} className="flex cursor-pointer items-center gap-2"><input type="checkbox" checked={reportTypes.includes(value)} onChange={() => setReportTypes((current) => current.includes(value) ? current.filter((item) => item !== value) : [...current, value])} />{label}</label>)}</div>
             </fieldset>}
-            <div className="flex justify-end gap-2">
+          </div>
+          </div>
+          <div className="flex shrink-0 justify-end gap-2 px-6 py-4">
               <button type="button" onClick={exportWorksheetReportExcel} disabled={rowsLoading || exportingReportExcel} className="grid h-11 w-11 place-items-center rounded-xl border border-black/10 bg-white transition hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/15 dark:bg-white/5 dark:hover:bg-white/10" title={exportingReportExcel ? "در حال ساخت اکسل..." : "خروجی اکسل"} aria-label="خروجی اکسل"><img src="/images/icons8-excel-50.png" alt="" className="h-5 w-5 object-contain" /></button>
               <button type="button" onClick={prepareWorksheetReport} disabled={rowsLoading} className="grid h-11 w-11 place-items-center rounded-xl border border-black/10 bg-white transition hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/15 dark:bg-white/5 dark:hover:bg-white/10" title="خروجی PDF" aria-label="خروجی PDF"><img src="/images/icons/print.svg" alt="" className="h-5 w-5 dark:invert" /></button>
-            </div>
           </div>
         </section>
       </div>}
