@@ -1078,8 +1078,10 @@ function PettyCashReportReview({ report, onReviewed, onRevise, onBusyChange, onR
       </div>
     </div>
      {(report.canDelete || report.canRevise || (!isCreatorView && canAct)) && <footer inert={managerOpen ? true : undefined} className="shrink-0 border-t border-neutral-100 px-3 py-3 sm:px-5 sm:py-4">
-       {report.canDelete && <button type="button" disabled={saving} onClick={deleteReport} className={`${actionClass} border-red-200 bg-red-50 text-red-700`}>حذف کامل گزارش</button>}
-       {report.canRevise && <button type="button" disabled={saving} onClick={onRevise} className={`${actionClass} border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100`}><Pencil className="h-4 w-4" />ویرایش موارد برگشتی</button>}
+       {(report.canDelete || report.canRevise) && <div className="flex flex-wrap justify-end gap-2">
+         {report.canDelete && <button type="button" disabled={saving} onClick={deleteReport} className={`${actionClass} border-red-200 bg-red-50 text-red-700`}>حذف کامل گزارش</button>}
+         {report.canRevise && <button type="button" disabled={saving} onClick={onRevise} className={`${actionClass} border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100`}><Pencil className="h-4 w-4" />ویرایش موارد برگشتی</button>}
+       </div>}
        {!isCreatorView && canAct && <div className="flex justify-end"><button type="button" disabled={saving || !readyToSubmit} onClick={() => submitDecision()} aria-label={reportDecision === "revision" ? "ثبت بازگشت تنخواه گردان" : "تأیید تنخواه گردان"} title={!readyToSubmit && reportDecision === "revision" ? "دلیل بازگشت کل گزارش را وارد کنید" : undefined} className={`${actionClass} border-black bg-black px-5 text-white hover:bg-neutral-800`}>{reportDecision === "revision" ? <img src="/images/icons/bazgasht.svg" alt="" className="h-5 w-5 invert" /> : <Check className="h-5 w-5" />}{reportDecision === "revision" ? "ثبت بازگشت تنخواه گردان" : "تأیید تنخواه گردان"}</button></div>}
     </footer>}
     {managerOpen && <div className="absolute inset-0 z-20 grid place-items-center bg-black/35 p-4 backdrop-blur-[2px]">
