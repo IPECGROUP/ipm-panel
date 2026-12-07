@@ -476,6 +476,14 @@ export default function FinancialWorksheetPage() {
   const [filterToDate, setFilterToDate] = useState("");
   const [filterLevel, setFilterLevel] = useState("");
   const [filterBasis, setFilterBasis] = useState("");
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportMode, setReportMode] = useState("project");
+  const [reportProject, setReportProject] = useState("");
+  const [reportSearch, setReportSearch] = useState("");
+  const [reportFrom, setReportFrom] = useState("");
+  const [reportTo, setReportTo] = useState("");
+  const [reportLevels, setReportLevels] = useState([]);
+  const [reportTypes, setReportTypes] = useState([]);
   const [formOpen, setFormOpen] = useState(false);
   const [err, setErr] = useState("");
   const [saving, setSaving] = useState(false);
@@ -1507,9 +1515,12 @@ export default function FinancialWorksheetPage() {
                 <span className="mt-0.5 block text-xs text-neutral-500 dark:text-neutral-400">مدیریت پروژه</span>
               </span>
             </div>
+            <div className="flex shrink-0 items-center gap-2">
+            <button type="button" onClick={() => setReportOpen(true)} className="h-10 rounded-xl border border-black/10 px-3 text-sm font-medium transition hover:bg-black/5 dark:border-white/15 dark:hover:bg-white/10">????? ??????</button>
             <button type="button" onClick={toggleAddForm} disabled={!canModify} className={`flex h-10 w-10 items-center justify-center rounded-xl transition ${formOpen ? "ring-1 ring-black/15 hover:bg-black/5 dark:ring-neutral-800 dark:hover:bg-white/10" : "border border-[#f48120] bg-[#f48120] hover:bg-[#d97018]"}`} title={formOpen ? "بستن" : "افزودن"} aria-label={formOpen ? "بستن" : "افزودن"}>
               {formOpen ? <img src="/images/icons/listdarkhast.svg" alt="" className="h-5 w-5 dark:invert" /> : <Plus aria-hidden="true" className="h-5 w-5 text-white" strokeWidth={2.5} />}
             </button>
+            </div>
           </div>
 
           <div className="space-y-4">
@@ -2097,6 +2108,42 @@ export default function FinancialWorksheetPage() {
         </div>
       </Card>
 
+      {reportOpen && <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/50 p-4" onClick={() => setReportOpen(false)}>
+        <section role="dialog" aria-modal="true" aria-labelledby="worksheet-report-title" dir="rtl" onClick={(event) => event.stopPropagation()} className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-5 text-neutral-900 shadow-xl dark:bg-neutral-900 dark:text-white">
+          <div className="flex items-center justify-between gap-3 border-b border-black/10 pb-4 dark:border-white/10">
+            <h2 id="worksheet-report-title" className="text-lg font-bold">????? ??????</h2>
+            <button type="button" onClick={() => setReportOpen(false)} aria-label="????" className="grid h-9 w-9 place-items-center rounded-xl bg-black text-xl text-white dark:bg-white dark:text-black">?</button>
+          </div>
+          <div className="mt-4 space-y-5">
+            <fieldset>
+              <legend className="mb-2 text-sm font-semibold">????? ?????</legend>
+              <div className="flex gap-4 text-sm">
+                <label className="flex cursor-pointer items-center gap-2"><input type="radio" name="report-mode" checked={reportMode === "project"} onChange={() => { setReportMode("project"); setReportFrom(""); setReportTo(""); }} /> ?????</label>
+                <label className="flex cursor-pointer items-center gap-2"><input type="radio" name="report-mode" checked={reportMode === "date"} onChange={() => { setReportMode("date"); setReportProject(""); setReportSearch(""); }} /> ?????</label>
+              </div>
+              {reportMode === "project" ? <div className="mt-3 space-y-2">
+                <label className="block text-xs text-neutral-600 dark:text-neutral-300" htmlFor="report-project-search">?????? ?????</label>
+                <input id="report-project-search" value={reportSearch} onChange={(event) => setReportSearch(event.target.value)} placeholder="??? ?? ?? ?????" className="h-10 w-full rounded-xl border border-black/10 bg-white px-3 text-sm outline-none focus:ring-2 focus:ring-orange-400 dark:border-white/15 dark:bg-neutral-800" />
+                <select aria-label="?????? ?????" value={reportProject} onChange={(event) => setReportProject(event.target.value)} disabled={projectsLoading} className="h-10 w-full rounded-xl border border-black/10 bg-white px-3 text-sm dark:border-white/15 dark:bg-neutral-800">
+                  <option value="">{projectsLoading ? "?? ??? ????????..." : "?????? ?????"}</option>
+                  {(Array.isArray(projects) ? projects : []).filter((project) => String(project.id) === reportProject || projectLabel(project).toLowerCase().includes(reportSearch.trim().toLowerCase())).map((project) => <option key={String(project.id)} value={String(project.id)}>{projectLabel(project)}</option>)}
+                </select>
+              </div> : <div className="mt-3 grid grid-cols-2 gap-3">
+                <div><div className="mb-1 text-xs text-neutral-600 dark:text-neutral-300">?? ?????</div><JalaliPopupDatePicker value={reportFrom} onChange={setReportFrom} /></div>
+                <div><div className="mb-1 text-xs text-neutral-600 dark:text-neutral-300">?? ?????</div><JalaliPopupDatePicker value={reportTo} onChange={setReportTo} /></div>
+              </div>}
+            </fieldset>
+            <fieldset className="border-t border-black/10 pt-4 dark:border-white/10">
+              <legend className="px-1 text-sm font-semibold">??? ???????</legend>
+              <div className="flex flex-wrap gap-5 text-sm">{[["main", "????"], ["sub", "????"]].map(([value, label]) => <label key={value} className="flex cursor-pointer items-center gap-2"><input type="checkbox" checked={reportLevels.includes(value)} onChange={() => setReportLevels((current) => current.includes(value) ? current.filter((item) => item !== value) : [...current, value])} />{label}</label>)}</div>
+            </fieldset>
+            <fieldset className="border-t border-black/10 pt-4 dark:border-white/10">
+              <legend className="px-1 text-sm font-semibold">??????? ?????</legend>
+              <div className="flex flex-wrap gap-5 text-sm">{[["statement", "???? ?????"], ["receipts", "??????????"], ["payments", "??????????"]].map(([value, label]) => <label key={value} className="flex cursor-pointer items-center gap-2"><input type="checkbox" checked={reportTypes.includes(value)} onChange={() => setReportTypes((current) => current.includes(value) ? current.filter((item) => item !== value) : [...current, value])} />{label}</label>)}</div>
+            </fieldset>
+          </div>
+        </section>
+      </div>}
       {detailRow && <FinancialWorksheetDetailModal
         row={detailRow}
         kind={detailRow.raw?.kind === "receipts" ? "receipts" : "statement"}

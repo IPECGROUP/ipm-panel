@@ -1083,6 +1083,7 @@ export default function PaymentRequestPage() {
     return numberSortDir === "asc" ? bySerial : -bySerial;
   }), [filteredItems, numberSortDir, dateSortDir, sortColumn]);
   const exportFilteredExcel = async () => {
+    
     if (!sortedItems.length || exportingExcel) return;
     setExportingExcel(true);
     try {
