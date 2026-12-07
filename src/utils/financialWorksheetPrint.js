@@ -19,10 +19,11 @@ export function openFinancialWorksheetPrintPreview({ title, project, contract, h
     : `<tr><td colspan="${headers.length}">ردیفی ثبت نشده است.</td></tr>`;
   const cards = (fields, wideSubject = false) => fields.filter(([, value]) => value !== undefined && value !== null && String(value).trim() !== "").map(([label, value]) => `<div class="info-card${wideSubject && label === "موضوع قرارداد" ? " info-card-wide" : ""}"><div class="label">${escapeHtml(label)}</div><div class="value">${printValue(value)}</div></div>`).join("");
   const detailGroups = new Map();
-  (reportDetails || []).forEach((detail, index) => {
+  (reportDetails || []).forEach((detail) => {
     const type = detail.type || "details";
     if (!detailGroups.has(type)) detailGroups.set(type, { title: detail.typeLabel || "جزئیات ثبت‌شده", rows: [] });
-    detailGroups.get(type).rows.push({ number: detail.rowNumber ?? index + 1, fields: detail.fields || [] });
+    const group = detailGroups.get(type);
+    group.rows.push({ number: group.rows.length + 1, fields: detail.fields || [] });
   });
   const detailTables = [...detailGroups.values()].map(({ title, rows: detailRows }) => {
     const labels = [...new Set(detailRows.flatMap((row) => row.fields.filter(([, value]) => value !== undefined && value !== null && String(value).trim() !== "").map(([label]) => label)))];

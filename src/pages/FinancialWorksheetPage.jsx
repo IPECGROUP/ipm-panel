@@ -467,7 +467,7 @@ export default function FinancialWorksheetPage() {
   const [contractRows, setContractRows] = useState([]);
   const [contractId, setContractId] = useState("");
   const [contractKind, setContractKind] = useState("main");
-  const [exportingExcel, setExportingExcel] = useState(false);
+  const [exportingReportExcel, setExportingReportExcel] = useState(false);
 
   const [tab, setTab] = useState("statement");
   const [formBasis, setFormBasis] = useState("");
@@ -1185,50 +1185,7 @@ export default function FinancialWorksheetPage() {
     });
     return { headers, rows };
   };
-  const exportWorksheetExcel = async () => {
-    if (!sortedRows.length || exportingExcel) return;
-    setExportingExcel(true);
-    try {
-      const excelModule = await import("exceljs");
-      const ExcelJS = excelModule.default || excelModule;
-      const { headers, rows } = worksheetExportData();
-      const workbook = new ExcelJS.Workbook();
-      const sheet = workbook.addWorksheet("کاربرگ مالی", { views: [{ rightToLeft: true }] });
-      sheet.columns = [8, 23, 17, 55, 21, 22, 22].map((width) => ({ width }));
-      sheet.addRow(headers);
-      rows.forEach((row) => sheet.addRow(row));
-      sheet.eachRow((row, rowNumber) => {
-        row.height = rowNumber === 1 ? 26 : 45;
-        row.eachCell((cell, column) => {
-          cell.alignment = { vertical: "middle", horizontal: column === 4 ? "right" : "center", wrapText: true, readingOrder: "rtl" };
-          if (rowNumber === 1) { cell.font = { bold: true, color: { argb: "FFFFFFFF" } }; cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF184A6B" } }; }
-        });
-      });
-      const buffer = await workbook.xlsx.writeBuffer();
-      const url = URL.createObjectURL(new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = "financial-worksheet.xlsx";
-      link.click();
-      URL.revokeObjectURL(url);
-    } catch (error) {
-      console.error("Financial worksheet Excel export failed", error);
-      window.alert("ساخت فایل اکسل انجام نشد. لطفاً دوباره تلاش کنید.");
-    } finally {
-      setExportingExcel(false);
-    }
-  };
-  const printWorksheet = () => {
-    if (!sortedRows.length) return;
-    const { headers, rows } = worksheetExportData();
-    openFinancialWorksheetPrintPreview({
-      title: "کاربرگ مالی",
-      project: "",
-      contract: "",
-      headers, rows,
-    });
-  };
-  const prepareWorksheetReport = () => {
+  const buildWorksheetReport = () => {
     if (rowsLoading) { window.alert("لطفاً تا پایان بارگذاری اطلاعات کاربرگ صبر کنید."); return; }
     if (reportMode === "project" && !reportProject) { window.alert("پروژه را انتخاب کنید."); return; }
     if (reportMode === "date" && (!reportFrom || !reportTo)) { window.alert("تاریخ شروع و پایان را انتخاب کنید."); return; }
@@ -1287,7 +1244,91 @@ export default function FinancialWorksheetPage() {
         ["اسناد مرتبط", Array.isArray(source.related_letter_ids) ? source.related_letter_ids.join("، ") : ""], ["فایل‌های پیوست", Array.isArray(source.uploaded_files) ? source.uploaded_files.map((file) => file.name).filter(Boolean).join("، ") : ""],
       ] };
     });
-    openFinancialWorksheetPrintPreview({ title: "گزارش کاربرگ", headers, rows, reportDetails, reportInfo: [[reportMode === "project" ? "پروژه" : "بازه تاریخ", reportMode === "project" ? projectLabel(selectedProject) : `از ${reportFrom} تا ${reportTo}`], ...(reportMode === "project" ? [["موضوع قرارداد", subjects.join("\n") || "ثبت نشده"]] : []), ["نوع قرارداد", reportLevels.map(documentTypeLabel).join("، ")], ["اطلاعات", reportTypes.map((type) => ({ statement: "صورت وضعیت", receipts: "دریافتی‌ها", payments: "پرداختی‌ها" })[type]).join("، ")], ["تعداد موارد", reportRows.length]] });
+    const reportInfo = [[reportMode === "project" ? "پروژه" : "بازه تاریخ", reportMode === "project" ? projectLabel(selectedProject) : `از ${reportFrom} تا ${reportTo}`], ...(reportMode === "project" ? [["موضوع قرارداد", subjects.join("\n") || "ثبت نشده"]] : []), ["نوع قرارداد", reportLevels.map(documentTypeLabel).join("، ")], ["اطلاعات", reportTypes.map((type) => ({ statement: "صورت وضعیت", receipts: "دریافتی‌ها", payments: "پرداختی‌ها" })[type]).join("، ")], ["تعداد موارد", reportRows.length]];
+    return { headers, rows, reportDetails, reportInfo };
+  };
+  const prepareWorksheetReport = () => {
+    const report = buildWorksheetReport();
+    if (report) openFinancialWorksheetPrintPreview({ title: "گزارش کاربرگ", ...report });
+  };
+  const exportWorksheetReportExcel = async () => {
+    if (exportingReportExcel) return;
+    const report = buildWorksheetReport();
+    if (!report) return;
+    setExportingReportExcel(true);
+    try {
+      const excelModule = await import("exceljs");
+      const ExcelJS = excelModule.default || excelModule;
+      const workbook = new ExcelJS.Workbook();
+      const styleSheet = (sheet, headerRow = 1) => {
+        sheet.views = [{ rightToLeft: true }];
+        sheet.eachRow((row, rowNumber) => {
+          row.height = rowNumber === headerRow ? 28 : 42;
+          row.eachCell((cell, column) => {
+            cell.alignment = { vertical: "middle", horizontal: column === 1 ? "center" : "right", wrapText: true, readingOrder: "rtl" };
+            if (rowNumber === headerRow) { cell.font = { bold: true, color: { argb: "FFFFFFFF" } }; cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF184A6B" } }; }
+            if (rowNumber === sheet.rowCount && row.getCell(1).value === "جمع کل") cell.font = { bold: true };
+          });
+        });
+      };
+      const summary = workbook.addWorksheet("خلاصه گزارش", { views: [{ rightToLeft: true }] });
+      report.reportInfo.forEach(([label, value]) => summary.addRow([label, value]));
+      summary.addRow([]);
+      const summaryHeaderRow = summary.rowCount + 1;
+      summary.addRow(report.headers);
+      report.rows.forEach((row) => summary.addRow(row));
+      summary.columns = report.headers.map((header, index) => ({ width: index === 0 ? 9 : /موضوع/.test(header) ? 48 : /پروژه/.test(header) ? 30 : 22 }));
+      styleSheet(summary, summaryHeaderRow);
+
+      const detailGroups = new Map();
+      report.reportDetails.forEach((detail) => {
+        if (!detailGroups.has(detail.type)) detailGroups.set(detail.type, { title: detail.typeLabel, rows: [] });
+        detailGroups.get(detail.type).rows.push(detail);
+      });
+      [...detailGroups.entries()].forEach(([type, group], groupIndex) => {
+        const sheetName = { statement: "صورت وضعیت‌ها", receipts: "دریافتی‌ها", payments: "پرداختی‌ها" }[type] || `جزئیات ${groupIndex + 1}`;
+        const sheet = workbook.addWorksheet(sheetName, { views: [{ rightToLeft: true }] });
+        const labels = [...new Set(group.rows.flatMap((detail) => detail.fields.filter(([, value]) => value !== undefined && value !== null && String(value).trim() !== "").map(([label]) => label)))];
+        const moneyLabels = labels.filter((label) => !/درصد/.test(label) && /مبلغ|ناخالص|استهلاک|سپرده بیمه|سپرده حسن|خالص/.test(label));
+        sheet.addRow(["ردیف", ...labels]);
+        group.rows.forEach((detail, index) => {
+          const values = new Map(detail.fields);
+          sheet.addRow([index + 1, ...labels.map((label) => values.get(label) ?? "")]);
+        });
+        if (moneyLabels.length) {
+          const totalsRow = sheet.addRow(["جمع کل"]);
+          moneyLabels.forEach((label) => {
+            const column = labels.indexOf(label) + 2;
+            const currencies = new Map();
+            group.rows.forEach((detail) => {
+              const value = String(new Map(detail.fields).get(label) ?? "").replace(/[۰-۹٠-٩]/g, (digit) => "۰۱۲۳۴۵۶۷۸۹".includes(digit) ? String("۰۱۲۳۴۵۶۷۸۹".indexOf(digit)) : String("٠١٢٣٤٥٦٧٨٩".indexOf(digit)));
+              const number = value.match(/-?\d[\d,٬]*(?:\.\d+)?/);
+              if (!number) return;
+              const amount = Number(number[0].replace(/[,٬]/g, ""));
+              const currency = value.replace(number[0], "").trim();
+              currencies.set(currency, (currencies.get(currency) || 0) + amount);
+            });
+            totalsRow.getCell(column).value = [...currencies].map(([currency, amount]) => `${formatMoney(amount)}${currency ? ` ${currency}` : ""}`).join("\n");
+          });
+        }
+        sheet.columns = [{ width: 9 }, ...labels.map((label) => ({ width: /توضیحات|شرح|موضوع|بابت|اعضای/.test(label) ? 35 : /پروژه/.test(label) ? 28 : 19 }))];
+        styleSheet(sheet);
+        const lastRow = sheet.getRow(sheet.rowCount);
+        if (lastRow.getCell(1).value === "جمع کل") lastRow.eachCell((cell) => { cell.font = { bold: true }; cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE8F0F5" } }; });
+      });
+      const buffer = await workbook.xlsx.writeBuffer();
+      const url = URL.createObjectURL(new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "گزارش-کاربرگ.xlsx";
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      console.error("Financial worksheet report Excel export failed", error);
+      window.alert("ساخت فایل اکسل گزارش انجام نشد. لطفاً دوباره تلاش کنید.");
+    } finally {
+      setExportingReportExcel(false);
+    }
   };
   const renderVatOption = (value, label) => (
     <label className="inline-flex h-10 items-center gap-2 rounded-xl border border-black/10 bg-white px-3 text-xs font-semibold transition hover:bg-black/[0.03] dark:border-neutral-700 dark:bg-neutral-800 dark:hover:bg-neutral-700">
@@ -1672,14 +1713,6 @@ export default function FinancialWorksheetPage() {
               <label className="w-full text-xs font-medium text-neutral-600 dark:text-neutral-300 md:min-w-[280px] md:flex-1">جست و جو<input value={filterQuery} onChange={(e) => { setFilterQuery(e.target.value); setPage(0); }} placeholder="جستجو در پروژه، قرارداد، شماره و ..." className="mt-1 h-11 w-full rounded-xl border border-black/10 bg-white px-3 text-sm text-neutral-900 outline-none dark:border-white/15 dark:bg-neutral-900 dark:text-white" /></label>
               <div className="w-[calc(50%-0.25rem)] md:w-36"><div className="mb-1 text-xs font-medium text-neutral-600 dark:text-neutral-300">از</div><JalaliPopupDatePicker value={filterFromDate} onChange={(value) => { setFilterFromDate(value); setPage(0); }} /></div>
               <div className="w-[calc(50%-0.25rem)] md:w-36"><div className="mb-1 text-xs font-medium text-neutral-600 dark:text-neutral-300">تا</div><JalaliPopupDatePicker value={filterToDate} onChange={(value) => { setFilterToDate(value); setPage(0); }} /></div>
-              <div className="flex items-center gap-2" aria-label="خروجی کاربرگ مالی">
-                <button type="button" onClick={exportWorksheetExcel} disabled={!sortedRows.length || exportingExcel} className="grid h-11 w-11 place-items-center rounded-xl border border-black/10 bg-white transition hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/15 dark:bg-white/5 dark:hover:bg-white/10" title="خروجی اکسل" aria-label="خروجی اکسل">
-                  <img src="/images/icons8-excel-50.png" alt="" className="h-5 w-5 object-contain" />
-                </button>
-                <button type="button" onClick={printWorksheet} disabled={!sortedRows.length} className="grid h-11 w-11 place-items-center rounded-xl border border-black/10 bg-white transition hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/15 dark:bg-white/5 dark:hover:bg-white/10" title="چاپ کاربرگ" aria-label="چاپ کاربرگ">
-                  <img src="/images/icons/print.svg" alt="" className="h-5 w-5 dark:invert" />
-                </button>
-              </div>
             </div>
             <div><div className="mb-1 text-xs font-medium text-neutral-600 dark:text-neutral-300">فیلتر</div><div className="flex flex-wrap gap-2">
               {[["main", "اصلی"], ["sub", "فرعی"]].map(([id, label]) => <button key={id} type="button" aria-pressed={filterLevel === id} onClick={() => { setFilterLevel((current) => current === id ? "" : id); setPage(0); }} className={`rounded-full px-3 py-1.5 text-xs font-medium ring-1 transition ${filterLevel === id ? "bg-neutral-900 text-white ring-neutral-900 dark:bg-white dark:text-neutral-900" : "bg-white text-neutral-700 ring-neutral-300 dark:bg-white/5 dark:text-neutral-200 dark:ring-white/20"}`}>{label}</button>)}
@@ -2278,16 +2311,17 @@ export default function FinancialWorksheetPage() {
                 <div><div className="mb-1 text-xs text-neutral-600 dark:text-neutral-300">تا تاریخ</div><JalaliPopupDatePicker value={reportTo} onChange={setReportTo} /></div>
               </div>}
             </fieldset>
-            <fieldset className="border-t border-black/10 pt-4 dark:border-white/10">
+            <fieldset>
               <legend className="px-1 text-sm font-semibold">نوع قرارداد</legend>
-              <div className="flex flex-wrap gap-5 text-sm">{[["main", "اصلی"], ["sub", "فرعی"]].map(([value, label]) => <label key={value} className="flex cursor-pointer items-center gap-2"><input type="checkbox" checked={reportLevels.includes(value)} onChange={() => setReportLevels((current) => current.includes(value) ? current.filter((item) => item !== value) : [...current, value])} />{label}</label>)}</div>
+              <div className="flex flex-wrap gap-5 text-sm">{[["main", "اصلی"], ["sub", "فرعی"]].map(([value, label]) => <label key={value} className="flex cursor-pointer items-center gap-2"><input type="checkbox" checked={reportLevels.includes(value)} onChange={() => { const nextLevels = reportLevels.includes(value) ? reportLevels.filter((item) => item !== value) : [...reportLevels, value]; const available = [...(nextLevels.includes("main") ? ["statement", "receipts"] : []), ...(nextLevels.includes("sub") ? ["payments"] : [])]; setReportLevels(nextLevels); setReportTypes((current) => current.filter((item) => available.includes(item))); }} />{label}</label>)}</div>
             </fieldset>
-            <fieldset className="border-t border-black/10 pt-4 dark:border-white/10">
+            {reportLevels.length > 0 && <fieldset>
               <legend className="px-1 text-sm font-semibold">اطلاعات گزارش</legend>
-              <div className="flex flex-wrap gap-5 text-sm">{[["statement", "صورت وضعیت"], ["receipts", "دریافتی‌ها"], ["payments", "پرداختی‌ها"]].map(([value, label]) => <label key={value} className="flex cursor-pointer items-center gap-2"><input type="checkbox" checked={reportTypes.includes(value)} onChange={() => setReportTypes((current) => current.includes(value) ? current.filter((item) => item !== value) : [...current, value])} />{label}</label>)}</div>
-            </fieldset>
-            <div className="flex justify-end border-t border-black/10 pt-4 dark:border-white/10">
-              <button type="button" onClick={prepareWorksheetReport} disabled={rowsLoading} className="rounded-xl bg-neutral-900 px-4 py-2.5 text-sm font-medium text-white hover:bg-neutral-700 disabled:opacity-50 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200">تهیه گزارش</button>
+              <div className="flex flex-wrap gap-5 text-sm">{[["statement", "صورت وضعیت"], ["receipts", "دریافتی‌ها"], ["payments", "پرداختی‌ها"]].filter(([value]) => (value === "statement" || value === "receipts") ? reportLevels.includes("main") : reportLevels.includes("sub")).map(([value, label]) => <label key={value} className="flex cursor-pointer items-center gap-2"><input type="checkbox" checked={reportTypes.includes(value)} onChange={() => setReportTypes((current) => current.includes(value) ? current.filter((item) => item !== value) : [...current, value])} />{label}</label>)}</div>
+            </fieldset>}
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={exportWorksheetReportExcel} disabled={rowsLoading || exportingReportExcel} className="grid h-11 w-11 place-items-center rounded-xl border border-black/10 bg-white transition hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/15 dark:bg-white/5 dark:hover:bg-white/10" title={exportingReportExcel ? "در حال ساخت اکسل..." : "خروجی اکسل"} aria-label="خروجی اکسل"><img src="/images/icons8-excel-50.png" alt="" className="h-5 w-5 object-contain" /></button>
+              <button type="button" onClick={prepareWorksheetReport} disabled={rowsLoading} className="grid h-11 w-11 place-items-center rounded-xl border border-black/10 bg-white transition hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/15 dark:bg-white/5 dark:hover:bg-white/10" title="خروجی PDF" aria-label="خروجی PDF"><img src="/images/icons/print.svg" alt="" className="h-5 w-5 dark:invert" /></button>
             </div>
           </div>
         </section>
