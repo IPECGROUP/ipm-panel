@@ -141,8 +141,8 @@ function MyPettyCashSummary() {
   const unsettled = amount(balances.unsettledBalance);
   const totals = {
     received,
-    registered: balances.registeredAmount != null ? amount(balances.registeredAmount) : received - unregistered,
-    approved: balances.approvedAmount != null ? amount(balances.approvedAmount) : received - unsettled,
+    registered: amount(balances.registeredAmount),
+    approved: amount(balances.approvedAmount),
   };
   const projects = useMemo(() => items.filter((item) => amount(item.receivedAmount) > 0n), [items]);
   const projectChartData = projects.map((project, index) => ({
@@ -247,7 +247,7 @@ function RegisteredExpenseDetailsDialog({ userId, onClose }) {
     };
     Promise.all([read("/api/petty-cash-expenses"), read("/api/tenkhah")])
       .then(([expenses, tenkhah]) => {
-        const currentExpenses = (expenses.items || []).filter((item) => Number(item.createdById) === Number(userId)).map((item) => ({
+        const currentExpenses = (expenses.items || []).filter((item) => Number(item.createdById) === Number(userId) && !["draft", "rejected"].includes(item.stage)).map((item) => ({
           key: `expense-${item.id}`, date: item.expenseDate, projectCode: item.projectCode, projectName: item.projectName || item.projectCode,
           description: item.description, budgetCode: item.budgetCode, amount: item.amount, source: item.budgetCode ? "گزارش هزینه" : "عودت",
         }));
@@ -309,7 +309,7 @@ async function fetchPettyCashBalance(userId) {
   const response = await fetch(`/api/tenkhah?beneficiaryId=${encodeURIComponent(userId)}`, { credentials: "include", headers: { "x-user-id": String(userId) } });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error("دریافت مانده تنخواه انجام نشد.");
-  return { received: amount(data.receivedAmount), available: amount(data.unsettledBalance) };
+  return { received: amount(data.receivedAmount), available: amount(data.unregisteredBalance) };
 }
 
 export default function PettyCashPage() {

@@ -660,10 +660,10 @@ export default function TenkhahPage({ embedded = false, active = true, onRequest
                 <DetailCell label="پروژه">{selected.projectCode} - {selected.projectName}</DetailCell>
                 <DetailCell label="شماره درخواست">{selected.requestNumber}</DetailCell>
                 <DetailCell label={selected.stage === "finance" ? "تاریخ شارژ تنخواه" : "تاریخ تایید"}>{fa(selected.stage === "finance" ? selected.chargedDate || today() : selected.managerApprovedDate || today())}</DetailCell>
-                <DetailCell label="مانده تنخواه تسویه‌نشده">{fa(format3(selected.unsettledBalance))}</DetailCell>
+                <DetailCell label="تسویه‌های قدیمی در انتظار تأیید">{fa((String(selected.unsettledBalance).startsWith("-") ? "-" : "") + format3(selected.unsettledBalance))}</DetailCell>
                 <DetailCell label="مبلغ تنخواه درخواستی">{fa(format3(selected.requestedAmount))} {selected.currency}</DetailCell>
                 <DetailCell label="بابت">{selected.purpose}</DetailCell>
-                <DetailCell label="مانده تنخواه ثبت‌نشده">{fa(format3(selected.unregisteredBalance))}</DetailCell>
+                <DetailCell label="مانده درخواست پس از تسویه‌های قدیمی">{fa((String(selected.unregisteredBalance).startsWith("-") ? "-" : "") + format3(selected.unregisteredBalance))}</DetailCell>
                 {selected.stage !== "project_manager" && (
                   <DetailCell label="نقدینگی پروژه">{fa(format3(selected.projectLiquidity || 0))}</DetailCell>
                 )}

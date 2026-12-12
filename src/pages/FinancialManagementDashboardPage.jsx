@@ -540,7 +540,7 @@ function tenkhahRankings(items, beneficiaryBalances = []) {
   });
   return {
     unregistered: rows
-      .filter((person) => person.unregistered > 0)
+      .filter((person) => person.unregistered !== 0)
       .sort((a, b) => b.unregistered - a.unregistered),
     unsettled: rows
       .filter((person) => person.unsettled > 0)
@@ -597,14 +597,14 @@ function buildTenkhahHolderRows(items, beneficiaryBalances = []) {
       settled: 0,
       receivedItems: [],
     };
-    const unregistered = Math.min(received, amountOf(item?.unregisteredBalance));
-    const unsettled = Math.min(received, amountOf(item?.unsettledBalance));
+    const unregistered = amountOf(item?.unregisteredBalance);
+    const unsettled = amountOf(item?.unsettledBalance);
     current.received += received;
     current.receivedItems.push(item);
     current.unregistered += unregistered;
     current.unsettled += unsettled;
-    current.registered += received - unregistered;
-    current.settled += received - unsettled;
+    current.registered += amountOf(item?.registeredAmount);
+    current.settled += amountOf(item?.approvedAmount);
     holders.set(key, current);
   });
 
@@ -621,8 +621,8 @@ function buildTenkhahHolderRows(items, beneficiaryBalances = []) {
     holder.received = amountOf(balance.receivedAmount);
     holder.unregistered = amountOf(balance.unregisteredBalance);
     holder.unsettled = amountOf(balance.unsettledBalance);
-    holder.registered = holder.received - holder.unregistered;
-    holder.settled = holder.received - holder.unsettled;
+    holder.registered = amountOf(balance.registeredAmount);
+    holder.settled = amountOf(balance.approvedAmount);
   });
   return rows.sort(
     (a, b) =>
@@ -706,7 +706,7 @@ function TenkhahAggregateRequestsDialog({ details, userId, onClose }) {
     <div className="fixed inset-0 z-[9998] flex items-center justify-center bg-black/55 p-3" dir="rtl">
       <div className="max-h-[88vh] w-full max-w-4xl overflow-hidden rounded-2xl border border-black/10 bg-white text-neutral-900 shadow-2xl dark:border-white/10 dark:bg-neutral-900 dark:text-white">
         <div className="flex items-center justify-between border-b border-black/10 px-4 py-3 dark:border-white/10">
-          <span><b className="block">درخواست‌های تنخواه</b><span className="mt-1 block text-xs text-neutral-500 dark:text-neutral-400">{details.title}</span></span>
+          <span><b className="block">درخواست‌های تنخواه</b><span className="mt-1 block text-xs text-neutral-500 dark:text-neutral-400">{details.title}؛ فقط تسویه‌های قدیمی متصل به درخواست نمایش داده می‌شوند.</span></span>
           <button type="button" onClick={onClose} className="grid h-10 w-10 place-items-center rounded-xl bg-black text-lg text-white dark:bg-white dark:text-black" aria-label="بستن">×</button>
         </div>
         <div className="max-h-[68vh] overflow-auto p-4">
