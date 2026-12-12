@@ -1732,7 +1732,7 @@ function filterRequestRows(rows, { query, quick, tagIds, ownership, status, from
     const itemStatus = item.displayStatus || item.status;
     if (status === "tenkhah" && !isTenkhah) return false;
     if (status === "awaiting_payment" && !isAwaitingPayment(item)) return false;
-    if (status === "pending" ? !["pending", "tenkhah_pending"].includes(itemStatus) : status && !["tenkhah", "awaiting_payment"].includes(status) && itemStatus !== status) return false;
+    if (status === "pending" ? (!["pending", "tenkhah_pending"].includes(itemStatus) || isAwaitingPayment(item)) : status && !["tenkhah", "awaiting_payment"].includes(status) && itemStatus !== status) return false;
     if (selectedTags.length) {
       const itemTags = tagIdListOf(item);
       if (!selectedTags.some((id) => itemTags.includes(id))) return false;
