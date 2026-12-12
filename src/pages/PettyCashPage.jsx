@@ -141,8 +141,8 @@ function MyPettyCashSummary() {
   const unsettled = amount(balances.unsettledBalance);
   const totals = {
     received,
-    registered: received - unregistered,
-    approved: received - unsettled,
+    registered: balances.registeredAmount != null ? amount(balances.registeredAmount) : received - unregistered,
+    approved: balances.approvedAmount != null ? amount(balances.approvedAmount) : received - unsettled,
   };
   const projects = useMemo(() => items.filter((item) => amount(item.receivedAmount) > 0n), [items]);
   const projectChartData = projects.map((project, index) => ({
@@ -155,9 +155,12 @@ function MyPettyCashSummary() {
   const unassigned = totals.received - projects.reduce((sum, project) => sum + amount(project.receivedAmount), 0n);
   if (projects.length && unassigned > 0n) projectChartData.push({ id: "unassigned", name: "سایر تنخواه‌ها", amount: unassigned.toString(), value: Number(unassigned), color: "#CBD5E1" });
 
+  if (loading || error) return <section className="rounded-b-2xl border border-neutral-200 bg-white px-4 py-7 text-neutral-900 sm:px-7 lg:px-10">
+    {error ? <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>
+      : <p role="status" className="text-sm text-neutral-500">در حال دریافت اطلاعات...</p>}
+  </section>;
+
   return <section className="rounded-b-2xl border border-neutral-200 bg-white px-4 py-7 text-neutral-900 sm:px-7 lg:px-10">
-    {error && <p role="alert" className="mb-6 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-    {loading && <p role="status" className="mb-6 text-sm text-neutral-500">در حال دریافت اطلاعات...</p>}
     <div className="grid gap-9 lg:grid-cols-[minmax(260px,0.85fr)_minmax(0,1.15fr)] lg:gap-14">
       <PettyCashBarChart totals={totals} />
       <div className="self-center space-y-4 text-sm sm:text-base">
