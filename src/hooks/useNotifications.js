@@ -4,7 +4,7 @@ import { notificationCommand, syncPush } from "../utils/notificationPush.js";
 
 function pushFailure(reason) {
   if (reason?.name === "SecurityError" || /SSL|certificate/i.test(reason?.message || "")) {
-    return "ثبت اعلان مرورگر انجام نشد. گواهی HTTPS این دامنه را بررسی کنید.";
+    return "";
   }
   if (reason?.message?.startsWith("notification_command_failed_")) {
     return "ثبت اشتراک در سرور انجام نشد (کد " + reason.message.split("_").pop() + ").";
