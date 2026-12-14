@@ -19,8 +19,9 @@ export default function Shell() {
   const { user, loading: authLoading } = useAuth();
   const navigate = useNavigate();
   const notificationsRef = React.useRef(null);
+  const [notificationsOpen, setNotificationsOpen] = React.useState(false);
   const { notifications, notificationsLoading, error: notificationError, markRead, push } =
-    useNotifications(authLoading ? null : user?.id);
+    useNotifications(authLoading ? null : user?.id, notificationsOpen);
   React.useEffect(() => {
     if (authLoading || !user?.id) return;
     let id = new URLSearchParams(window.location.search).get("ipsNotification");
@@ -30,7 +31,6 @@ export default function Shell() {
     } catch { /* storage disabled */ }
     if (id && /^[1-9]\d{0,17}$/.test(id)) window.location.replace("/api/notifications?open=" + id);
   }, [authLoading, user?.id]);
-  const [notificationsOpen, setNotificationsOpen] = React.useState(false);
   const [headerHidden, setHeaderHidden] = React.useState(false);
 
   React.useEffect(() => {
@@ -226,11 +226,23 @@ export default function Shell() {
                     </div>
                     {notifications.length ? <span className="rounded-full bg-rose-50 px-2 py-1 text-[10px] font-semibold text-rose-600 dark:bg-rose-500/10 dark:text-rose-300">{new Intl.NumberFormat("fa-IR").format(notifications.length)} جدید</span> : null}
                   </div>
-                  {push.supported && (
-                    <button type="button" disabled={push.busy} aria-pressed={push.enabled} onClick={push.togglePush}
-                      className="w-full border-b border-black/10 px-4 py-2 text-right text-xs text-sky-700 disabled:opacity-50 dark:text-sky-300">
-                      {push.enabled ? "غیرفعال کردن اعلان مرورگر" : "فعال کردن اعلان مرورگر"}
-                    </button>
+                  {push.supported && push.permission && (
+                    <div className="border-b border-black/10 px-4 py-2 text-xs dark:border-white/10">
+                      {push.permission === "granted" ? (
+                        <label className="flex items-center justify-between gap-2">
+                          <span>{push.enabled ? "اعلان مرورگر فعال است" : "اعلان مرورگر"}</span>
+                          <input type="checkbox" role="switch" aria-label="اعلان مرورگر" checked={push.enabled}
+                            disabled={push.busy} onChange={push.togglePush} className="h-4 w-4 accent-sky-600" />
+                        </label>
+                      ) : push.permission === "denied" ? (
+                        <p>اعلان‌ها مسدود شده‌اند. مجوز اعلان را در تنظیمات مرورگر تغییر دهید.</p>
+                      ) : (
+                        <button type="button" disabled={push.busy} onClick={push.togglePush}
+                          className="w-full text-right text-sky-700 disabled:opacity-50 dark:text-sky-300">
+                          فعال کردن اعلان مرورگر
+                        </button>
+                      )}
+                    </div>
                   )}
                   {notificationError && <p role="status" className="px-4 py-2 text-xs text-amber-700">{notificationError}</p>}
                   <div className="max-h-[min(420px,65vh)] overflow-y-auto p-2">

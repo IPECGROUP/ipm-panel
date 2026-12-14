@@ -1,12 +1,18 @@
 const worker = /** @type {ServiceWorkerGlobalScope} */ (/** @type {unknown} */ (self));
 
+worker.addEventListener("install", event => event.waitUntil(worker.skipWaiting()));
+
 worker.addEventListener("push", event => {
   const id = event.data?.json()?.id;
   if (!/^\d+$/.test(id)) return;
-  event.waitUntil(worker.registration.showNotification("IPS", {
-    body: "اعلان جدیدی در کارتابل دارید",
-    dir: "rtl", lang: "fa", tag: "ips-" + id, data: { id },
-  }));
+  event.waitUntil((async () => {
+    const windows = await worker.clients.matchAll({ type: "window", includeUncontrolled: true }).catch(() => []);
+    if (windows.some(client => client.visibilityState === "visible" && client.focused)) return;
+    await worker.registration.showNotification("IPS", {
+      body: "اعلان جدیدی در کارتابل دارید",
+      dir: "rtl", lang: "fa", tag: "ips-" + id, data: { id },
+    });
+  })());
 });
 
 worker.addEventListener("notificationclick", event => {
