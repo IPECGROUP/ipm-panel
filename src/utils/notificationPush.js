@@ -7,10 +7,8 @@ export async function notificationCommand(userId, command) {
 }
 
 const ownerKey = "ips-push-owner";
-const optOutKey = userId => "ips-push-disabled:" + userId;
 
-export async function disablePush(userId, explicit = false) {
-  if (explicit) localStorage.setItem(optOutKey(userId), "1");
+export async function disablePush(userId) {
   if (!("serviceWorker" in navigator) || !localStorage.getItem(ownerKey)) return;
   const registration = await navigator.serviceWorker.getRegistration("/");
   const subscription = await registration?.pushManager?.getSubscription();
@@ -20,29 +18,18 @@ export async function disablePush(userId, explicit = false) {
   await notificationCommand(userId, { action: "unsubscribe", endpoint: subscription.endpoint });
 }
 
-export async function hasPushSubscription(userId) {
-  if (Notification.permission !== "granted" || localStorage.getItem(ownerKey) !== String(userId)) return false;
-  const registration = await navigator.serviceWorker.getRegistration("/");
-  const subscription = await registration?.pushManager.getSubscription();
-  return !!subscription && (!subscription.expirationTime || subscription.expirationTime > Date.now());
-}
-
-export async function syncPush(userId, publicKey, interactive) {
+export async function syncPush(userId, publicKey) {
   // All tabs on this origin share one PushManager subscription.
-  const sync = () => syncSubscription(userId, publicKey, interactive);
+  const sync = () => syncSubscription(userId, publicKey);
   return navigator.locks ? navigator.locks.request("ips-push-registration", sync) : sync();
 }
 
-async function syncSubscription(userId, publicKey, interactive) {
+async function syncSubscription(userId, publicKey) {
   const owner = localStorage.getItem(ownerKey);
   if (owner && owner !== String(userId)) await disablePush(userId);
-  // Permission and a server registration are separate. A missing owner
-  // (first visit, logout or cleared storage) is not an explicit opt-out.
-  if (!interactive && localStorage.getItem(optOutKey(userId))) return false;
   const permission = Notification.permission;
   if (permission !== "granted") {
     if (owner && permission === "denied") await disablePush(userId);
-    if (interactive) throw new Error("permission_denied");
     return false;
   }
   await navigator.serviceWorker.register("/notification-sw.js", { updateViaCache: "none" });
@@ -50,15 +37,26 @@ async function syncSubscription(userId, publicKey, interactive) {
   const key = Uint8Array.from(atob(publicKey.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
   let subscription = await registration.pushManager.getSubscription();
   const previous = subscription?.options.applicationServerKey;
-  if (subscription && (owner !== String(userId) || (subscription.expirationTime && subscription.expirationTime <= Date.now()) ||
+  if (subscription && (!subscription.getKey("auth") || !subscription.getKey("p256dh") ||
+    owner !== String(userId) || (subscription.expirationTime && subscription.expirationTime <= Date.now()) ||
     (previous && String(new Uint8Array(previous)) !== String(key)))) {
     if (owner === String(userId)) await disablePush(userId);
     else await subscription.unsubscribe();
     subscription = null;
   }
-  subscription ||= await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
-  await notificationCommand(userId, { action: "subscribe", subscription });
-  localStorage.removeItem(optOutKey(userId));
+  const subscribe = () => registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+  const existing = subscription;
+  subscription ||= await subscribe();
+  try {
+    await notificationCommand(userId, { action: "subscribe", subscription });
+  } catch (error) {
+    // Replace a rejected existing subscription once. Keep it on network
+    // or authentication failures so a temporary outage cannot revoke it.
+    if (!existing || error.message !== "notification_command_failed_400") throw error;
+    await existing.unsubscribe();
+    subscription = await subscribe();
+    await notificationCommand(userId, { action: "subscribe", subscription });
+  }
   localStorage.setItem(ownerKey, String(userId));
   return true;
 }

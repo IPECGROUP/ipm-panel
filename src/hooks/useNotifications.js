@@ -1,6 +1,6 @@
-import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import NotificationContext from "../components/layout/NotificationContext.jsx";
-import { notificationCommand, syncPush, disablePush, hasPushSubscription } from "../utils/notificationPush.js";
+import { notificationCommand, syncPush } from "../utils/notificationPush.js";
 
 function pushFailure(reason) {
   if (reason?.name === "SecurityError" || /SSL|certificate/i.test(reason?.message || "")) {
@@ -12,14 +12,11 @@ function pushFailure(reason) {
   return "ارتباط با سرویس اعلان مرورگر برقرار نشد.";
 }
 
-export function useNotifications(userId, menuOpen) {
-  const requestingPermission = useRef(false);
+export function useNotifications(userId) {
   const [permission, setPermission] = useState(null);
   const [snapshot, setSnapshot] = useState(null);
   const [error, setError] = useState("");
   const [pushError, setPushError] = useState("");
-  const [enabled, setEnabled] = useState(false);
-  const [busy, setBusy] = useState(false);
   const current = snapshot?.userId === userId ? snapshot : null;
   const publicKey = current?.publicKey;
 
@@ -64,83 +61,67 @@ export function useNotifications(userId, menuOpen) {
     };
   }, [userId]);
 
-  const supported = !!publicKey && window.isSecureContext && "serviceWorker" in navigator &&
-    "PushManager" in window && "Notification" in window;
+  // Listen as soon as authentication finishes, even if the SSE snapshot
+  // containing the public key has not arrived yet.
   useEffect(() => {
+    if (!userId || !window.isSecureContext || !("Notification" in window) ||
+        !("serviceWorker" in navigator) || !("PushManager" in window)) return;
     let active = true;
-    setEnabled(false);
-    setPermission(supported ? Notification.permission : null);
-    setPushError("");
-    if (!supported) { setBusy(false); return; }
-    function reconcile() {
-      setBusy(true);
-      setPushError("");
-      syncPush(userId, publicKey, false)
-        .then(value => { if (active) setEnabled(value); })
-        .catch(reason => { if (active) setPushError(pushFailure(reason)); })
-        .finally(() => { if (active) setBusy(false); });
+    let status;
+    let asked = false;
+    const promptKey = "ips-push-prompt:" + userId;
+    try { asked = sessionStorage.getItem(promptKey) === "1"; } catch { /* storage disabled */ }
+
+    function detach() {
+      window.removeEventListener("click", requestPermission, true);
+      window.removeEventListener("keydown", requestPermission, true);
     }
-    reconcile();
-    // A user can also grant permission from the browser's site settings.
-    let permissionStatus;
-    navigator.permissions?.query({ name: "notifications" }).then(status => {
+    function checkPermission() {
       if (!active) return;
-      permissionStatus = status;
-      status.onchange = () => {
-        setPermission(Notification.permission);
-        if (Notification.permission !== "granted") setEnabled(false);
-        else if (!requestingPermission.current) reconcile();
-      };
-    }).catch(() => { /* The menu also reads Notification.permission directly. */ });
-    function pushChanged(event) {
-      if (event.key === "ips-push-owner") setEnabled(event.newValue === String(userId));
+      const value = Notification.permission;
+      setPermission(value);
+      if (value !== "default" || asked) return detach();
+      window.addEventListener("click", requestPermission, true);
+      window.addEventListener("keydown", requestPermission, true);
     }
-    window.addEventListener("storage", pushChanged);
+    function requestPermission(event) {
+      if (!event.isTrusted || document.visibilityState !== "visible") return;
+      if (event.type === "keydown" && (event.repeat || !["Enter", " "].includes(event.key))) return;
+      if (asked || Notification.permission !== "default") return checkPermission();
+      asked = true;
+      detach();
+      try { sessionStorage.setItem(promptKey, "1"); } catch { /* storage disabled */ }
+      // The native prompt must run synchronously inside the trusted gesture.
+      Notification.requestPermission().then(result => {
+        if (active) setPermission(result);
+      }).catch(reason => {
+        if (active) setPushError(pushFailure(reason));
+      });
+    }
+    checkPermission();
+    window.addEventListener("focus", checkPermission);
+    navigator.permissions?.query({ name: "notifications" }).then(result => {
+      if (!active) return;
+      status = result;
+      status.onchange = checkPermission;
+    }).catch(() => { /* focus also checks permissions */ });
     return () => {
       active = false;
-      if (permissionStatus) permissionStatus.onchange = null;
-      window.removeEventListener("storage", pushChanged);
+      detach();
+      window.removeEventListener("focus", checkPermission);
+      if (status) status.onchange = null;
     };
-  }, [supported, userId, publicKey]);
+  }, [userId]);
 
-  // Opening the menu only reads browser state. Never request permission or
-  // recreate a subscription that the user deliberately disabled.
-  useLayoutEffect(() => {
-    if (!supported || !menuOpen) return;
-    setPermission(Notification.permission);
-    if (Notification.permission !== "granted") {
-      setEnabled(false);
-      return;
-    }
-    if (busy || pushError) return;
-    let active = true;
-    hasPushSubscription(userId)
-      .then(value => { if (active) setEnabled(value); })
-      .catch(() => { if (active) setEnabled(false); });
-    return () => { active = false; };
-  }, [menuOpen, supported, userId, busy, pushError]);
-
-  async function togglePush() {
-    requestingPermission.current = true;
-    setBusy(true);
+  useEffect(() => {
     setPushError("");
-    try {
-      const result = Notification.permission === "default"
-        ? await Notification.requestPermission() : Notification.permission;
-      setPermission(result);
-      if (result !== "granted") {
-        setEnabled(false);
-        return;
-      }
-      if (permission === "granted" && enabled) {
-        await disablePush(userId, true);
-        setEnabled(false);
-      } else {
-        setEnabled(await syncPush(userId, publicKey, true));
-      }
-    } catch (reason) { setPushError(pushFailure(reason)); }
-    finally { requestingPermission.current = false; setBusy(false); }
-  }
+    if (!userId || !permission || !publicKey) return;
+    let active = true;
+    syncPush(userId, publicKey).catch(reason => {
+      if (active) setPushError(pushFailure(reason));
+    });
+    return () => { active = false; };
+  }, [userId, permission, publicKey]);
 
   async function markRead(items) {
     try {
@@ -149,7 +130,7 @@ export function useNotifications(userId, menuOpen) {
   }
 
   return { notifications: current?.items || [], notificationsLoading: !current && !error,
-    error: error || pushError, markRead, push: { supported, permission, enabled, busy, togglePush } };
+    error: error || pushError, markRead };
 }
 
 // Called with the record actually rendered by the detail view. A stale

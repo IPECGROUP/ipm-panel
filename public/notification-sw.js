@@ -26,9 +26,10 @@ worker.addEventListener("notificationclick", event => {
 worker.addEventListener("pushsubscriptionchange", event => {
   const change = /** @type {ExtendableEvent & {oldSubscription?: PushSubscription, newSubscription?: PushSubscription}} */ (event);
   const old = change.oldSubscription;
-  if (!old || !change.newSubscription || Notification.permission !== "granted") return;
+  if (!old || Notification.permission !== "granted") return;
   change.waitUntil((async () => {
-    const subscription = change.newSubscription;
+    // Some browsers invalidate the old subscription without providing a replacement.
+    const subscription = change.newSubscription || await worker.registration.pushManager.subscribe(old.options);
     await fetch("/api/notifications", {
       method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "renew", endpoint: old.endpoint, subscription }),
