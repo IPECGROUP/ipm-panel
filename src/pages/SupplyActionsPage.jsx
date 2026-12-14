@@ -1,3 +1,4 @@
+import { useNotificationView } from "../hooks/useNotifications.js";
 // کار های در دست انجام
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -141,6 +142,8 @@ export default function SupplyActionsPage({ embedded = false, requestId: embedde
   }, [loadItems]);
 
   const expandedItem = useMemo(() => items.find((item) => String(item.id) === String(expandedId)) || null, [expandedId, items]);
+  const viewedAction = embedded ? items.find(row => String(row.id) === String(embeddedRequestId)) : expandedItem;
+  useNotificationView("supply_actions", loading || error ? null : viewedAction);
 
   const patchItem = (requestId, updater) => {
     setItems((prev) => prev.map((item) => (String(item.id) === String(requestId) ? updater(item) : item)));

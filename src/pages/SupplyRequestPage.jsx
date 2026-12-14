@@ -1,3 +1,4 @@
+import { useNotificationView } from "../hooks/useNotifications.js";
 import { confirmationButtonClass, confirmationIconClass } from "../components/ui/confirmationButtonStyle.js";
 // درخواست تامین
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -350,6 +351,7 @@ export default function SupplyRequestPage() {
   const [relatedPickIds, setRelatedPickIds] = useState([]);
   const [submitNotice, setSubmitNotice] = useState(null);
   const [selected, setSelected] = useState(null);
+  useNotificationView("supply_request", selected);
   const [actionNote, setActionNote] = useState("");
   const [actionBusy, setActionBusy] = useState(false);
   const [actionError, setActionError] = useState("");
@@ -455,10 +457,13 @@ export default function SupplyRequestPage() {
     }
   }, [api]);
 
+  const [loadedFocus, setLoadedFocus] = useState("");
   useEffect(() => {
-    loadItems();
-    loadProjects();
-  }, [loadItems, loadProjects]);
+    let active = true;
+    loadItems().then(() => { if (active) setLoadedFocus(requestedRequestId); });
+    return () => { active = false; };
+  }, [loadItems, requestedRequestId]);
+  useEffect(() => { loadProjects(); }, [loadProjects]);
 
   useEffect(() => {
     api("/base/currencies/types")
@@ -677,12 +682,12 @@ export default function SupplyRequestPage() {
   };
 
   useEffect(() => {
-    if (!requestedRequestId || loading || openedRequestRef.current === requestedRequestId) return;
+    if (!requestedRequestId || loadedFocus !== requestedRequestId || loading || openedRequestRef.current === requestedRequestId) return;
     const requested = items.find((item) => String(item.id) === String(requestedRequestId));
     if (!requested) return;
     openedRequestRef.current = requestedRequestId;
     openPreview(requested);
-  }, [items, loading, requestedRequestId]);
+  }, [items, loading, requestedRequestId, loadedFocus]);
 
   const selectedRelatedLetters = useMemo(() => {
     const map = new Map((Array.isArray(letters) ? letters : []).map((letter) => [letterIdOf(letter), letter]));

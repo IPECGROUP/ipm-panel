@@ -1,3 +1,4 @@
+import { useNotificationView } from "../hooks/useNotifications.js";
 import { createElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
@@ -356,6 +357,8 @@ export default function PettyCashPage() {
   const [reportError, setReportError] = useState("");
   const [selectedReport, setSelectedReport] = useState(null);
   const [selectedLegacyExpense, setSelectedLegacyExpense] = useState(null);
+  useNotificationView("petty_cash_report", selectedReport);
+  useNotificationView("petty_cash_expense", selectedLegacyExpense);
   const [editingReport, setEditingReport] = useState(null);
   const [reviewBusy, setReviewBusy] = useState(false);
   const reviewBusyRef = useRef(false);

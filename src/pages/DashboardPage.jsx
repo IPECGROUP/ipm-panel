@@ -349,8 +349,8 @@ export default function DashboardPage() {
   const shortcutNotificationCounts = useMemo(() => {
     const counts = { payment: 0, tenkhah: 0, supply: 0 };
     notifications.forEach((item) => {
-      if (item.notificationTarget === "payment_request") counts.payment += 1;
-      if (["tenkhah", "petty_cash_report", "petty_cash_expense"].includes(item.notificationTarget)) counts.tenkhah += 1;
+      if (["payment_request", "tenkhah"].includes(item.notificationTarget)) counts.payment += 1;
+      if (["petty_cash_report", "petty_cash_expense"].includes(item.notificationTarget)) counts.tenkhah += 1;
       if (["supply_request", "supply_actions"].includes(item.notificationTarget)) counts.supply += 1;
     });
     return counts;

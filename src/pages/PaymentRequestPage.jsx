@@ -1,3 +1,4 @@
+import { useNotificationView } from "../hooks/useNotifications.js";
 ﻿import { confirmationButtonClass, confirmationIconClass } from "../components/ui/confirmationButtonStyle.js";
  // درخواست پرداخت
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -538,6 +539,8 @@ export default function PaymentRequestPage() {
   const [submitNotice, setSubmitNotice] = useState(null);
   const [selected, setSelected] = useState(null);
   const [selectedTenkhah, setSelectedTenkhah] = useState(null);
+  useNotificationView("payment_request", selected);
+  useNotificationView("tenkhah", selectedTenkhah);
   const [filterQuery, setFilterQuery] = useState("");
   const [showAllRequests, setShowAllRequests] = useState(() => searchParams.get("allRequests") === "1");
   const [allRequests, setAllRequests] = useState(null);
@@ -607,11 +610,17 @@ export default function PaymentRequestPage() {
       ]);
       setItems(Array.isArray(paymentData.items) ? paymentData.items : []);
       setTenkhahItems(Array.isArray(tenkhahData.items) ? tenkhahData.items : []);
-    } catch { setError("دریافت درخواست‌ها انجام نشد."); }
+    } catch { setError("دریافت درخواست‌ها انجام نشد."); return false; }
     finally { setLoading(false); }
   }, [api]);
 
-  useEffect(() => { loadItems(); }, [loadItems]);
+  const focusKey = requestedNotificationTarget + ":" + requestedRequestId;
+  const [loadedFocus, setLoadedFocus] = useState("");
+  useEffect(() => {
+    let active = true;
+    loadItems().then(ok => { if (active && ok !== false) setLoadedFocus(focusKey); });
+    return () => { active = false; };
+  }, [loadItems, focusKey]);
   useEffect(() => {
     if (!showAllRequests || !canViewAllRequests) return;
     let active = true;
@@ -642,16 +651,16 @@ export default function PaymentRequestPage() {
     return () => window.removeEventListener("tenkhah-notifications-refresh", refreshTenkhahRows);
   }, [loadItems]);
   useEffect(() => {
-    if (!requestedRequestId || loading || openedRequestRef.current === requestedRequestId) return;
+    if (!requestedRequestId || loadedFocus !== focusKey || loading || openedRequestRef.current === focusKey) return;
     const requested = items.find((item) => String(item.id) === String(requestedRequestId));
     const requestedTenkhah = requestedNotificationTarget === "tenkhah"
       ? tenkhahItems.find((item) => String(item.id) === String(requestedRequestId))
       : null;
-    if (!requested && !requestedTenkhah) return;
-    openedRequestRef.current = requestedRequestId;
+    if (requestedNotificationTarget === "tenkhah" ? !requestedTenkhah : !requested) return;
+    openedRequestRef.current = focusKey;
     if (requestedTenkhah) setSelectedTenkhah(tenkhahTableRow(requestedTenkhah));
     else openPreview(requested);
-  }, [items, loading, requestedNotificationTarget, requestedRequestId, tenkhahItems]);
+  }, [items, loading, requestedNotificationTarget, requestedRequestId, tenkhahItems, loadedFocus, focusKey]);
   useEffect(() => {
     let cancelled = false;
     setCreateRecipientsLoading(true);
@@ -1624,7 +1633,13 @@ export default function PaymentRequestPage() {
         }
       }}
     />}
-    {selectedTenkhah && <TenkhahPreviewV4 item={selectedTenkhah} userId={user?.id} api={api} onRefresh={loadItems} onClose={() => setSelectedTenkhah(null)} />}
+    {selectedTenkhah && <TenkhahPreviewV4 item={selectedTenkhah} userId={user?.id} api={api} onRefresh={loadItems} onClose={() => {
+      setSelectedTenkhah(null);
+      if (requestedRequestId) {
+        openedRequestRef.current = "";
+        setSearchParams({}, { replace: true });
+      }
+    }} />}
     {submitNotice && <RegistrationNotice info={submitNotice} onClose={() => setSubmitNotice(null)} />}
   </div>;
 }

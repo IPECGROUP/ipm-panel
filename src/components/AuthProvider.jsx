@@ -5,6 +5,7 @@ import React, {
   useMemo,
   useState,
 } from "react";
+import { disablePush } from "../utils/notificationPush.js";
 import { api } from "../utils/api";
 import { isMainAdminUser } from "../utils/auth";
 
@@ -137,6 +138,7 @@ export function AuthProvider({ children }) {
   };
 
   const logout = async () => {
+    if (user?.id) await disablePush(user.id).catch(() => {});
     try {
       await api("/auth/logout", { method: "POST" });
     } catch {}
