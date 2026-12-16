@@ -68,8 +68,15 @@ const emptyForm = () => ({
   docId: "", docOther: "", docNumber: "", docDateJalali: "",
   currencyTypeId: "", currencySourceId: "", attachments: [], relatedLetterIds: [], hasSupplyRequest: "no", supplyRequestId: "", targetAssigneeUserId: "",
 });
-const canChangeAmount = (item, userId) =>
-  Number(item.createdById) !== Number(userId) || item.requesterCanEditAmount === true;
+function canChangeAmount(item, userId) {
+  if (item.canEdit !== true) return false;
+  if (Number(item.createdById) !== Number(userId)) return true;
+  if (item.status !== "pending" || item.requesterCanEditAmount === false) return false;
+  // Older API responses include workflow history without the amount permission.
+  const history = item.historyJson ?? item.history_json;
+  if (!Array.isArray(history)) return item.requesterCanEditAmount === true;
+  return !history.some((entry) => ["approved", "rejected", "returned"].includes(entry?.type));
+}
 
 const formFromItem = (item = {}) => ({
   dateJalali: String(item.dateFa || item.dateJalali || item.date_jalali || today()).replaceAll("-", "/"),
