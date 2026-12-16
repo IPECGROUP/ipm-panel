@@ -68,6 +68,9 @@ const emptyForm = () => ({
   docId: "", docOther: "", docNumber: "", docDateJalali: "",
   currencyTypeId: "", currencySourceId: "", attachments: [], relatedLetterIds: [], hasSupplyRequest: "no", supplyRequestId: "", targetAssigneeUserId: "",
 });
+const canChangeAmount = (item, userId) =>
+  Number(item.createdById) !== Number(userId) || item.requesterCanEditAmount === true;
+
 const formFromItem = (item = {}) => ({
   dateJalali: String(item.dateFa || item.dateJalali || item.date_jalali || today()).replaceAll("-", "/"),
   scope: "projects",
@@ -1008,11 +1011,12 @@ export default function PaymentRequestPage() {
     if (!updates.budgetCode) return setActionError("کد بودجه را انتخاب کنید.");
     if (!String(updates.title || "").trim()) return setActionError("موضوع درخواست را وارد کنید.");
     if (updates.hasSupplyRequest === "yes" && !updates.supplyRequestId) return setActionError("درخواست تامین را انتخاب کنید.");
+    const editAmount = canChangeAmount(item, user?.id);
     const amount = updates.currencyTypeId ? decimalRequestValue(updates.amount) : amountDigits(updates.amount);
     const amountMinorUnits = updates.currencyTypeId ? decimalMinorUnits(updates.amount) : BigInt(amount || "0") * 100n;
     const exchangeRate = updates.currencyTypeId ? amountDigits(updates.exchangeRate) : "1";
-    if (amountMinorUnits <= 0n) return setActionError("مبلغ درخواست باید بیشتر از صفر باشد.");
-    if (BigInt(exchangeRate || "0") <= 0n) return setActionError("نرخ ارز را وارد کنید.");
+    if (editAmount && amountMinorUnits <= 0n) return setActionError("مبلغ درخواست باید بیشتر از صفر باشد.");
+    if (editAmount && BigInt(exchangeRate || "0") <= 0n) return setActionError("نرخ ارز را وارد کنید.");
 
     setActionBusy(true);
     setActionError("");
@@ -1021,12 +1025,12 @@ export default function PaymentRequestPage() {
         method: "PATCH",
         body: JSON.stringify({
           ...updates,
-          amount,
-          exchangeRate,
+          amount: editAmount ? amount : undefined,
+          exchangeRate: editAmount ? exchangeRate : undefined,
           scope: "projects",
           cashAmount: null,
           creditAmount: null,
-          currencyTypeId: updates.currencyTypeId || null,
+          currencyTypeId: editAmount ? updates.currencyTypeId || null : undefined,
           currencySourceId: updates.currencySourceId || null,
           projectId: updates.projectId || null,
         }),
@@ -2432,8 +2436,7 @@ export function PaymentPreview({ item, projects, letters, supplyRequests, curren
   const canReviewPlanning = canDecide && currentStepRoleKey === "project_control" && item.canEditPlanning === true && item.requestType !== "tenkhah";
   const canEditReturned = !item.__editing && item.status === "returned" && item.canAct === true && currentStepRoleKey === "requester";
   const isOwner = item.canEdit === true;
-  const [isEditing, setIsEditing] = useState(!!item.__editing);
-  const canEditRequest = isOwner && isEditing && item.__editing === true;
+  const canEditRequest = isOwner && item.__editing === true;
   const canEditPaymentReceipts = canEditRequest && item.canEditPaymentReceipts === true && history.some((entry) => entry?.finalPayment);
   // Related documents belong to the requester. Even an administrator may not
   // change another user's references from this dialog.
@@ -2488,7 +2491,7 @@ export function PaymentPreview({ item, projects, letters, supplyRequests, curren
   const reviewSerial = canReviewPlanning && reviewProjectId !== String(item.projectId)
     ? normalizeDigits(String(item.serial || "")).replace(/^(\d{2})\/(?:\d{3}\/)?(\d{4,})$/, (_, year, sequence) => `${year}/${reviewProjectCode}/${sequence}`)
     : displayPaymentSerial(item, projects);
-  const canEditReturnedAmount = canEditRequest;
+  const canEditAmount = canEditRequest && canChangeAmount(item, userId);
   const editAmountMinorUnits = editForm.currencyTypeId ? decimalMinorUnits(editForm.amount) : BigInt(amountDigits(editForm.amount) || "0") * 100n;
   const editRialMinorUnits = editForm.currencyTypeId
     ? editAmountMinorUnits * BigInt(amountDigits(editForm.exchangeRate) || "0")
@@ -2569,7 +2572,6 @@ export function PaymentPreview({ item, projects, letters, supplyRequests, curren
     setEditForm(formFromItem(item));
     setEditUploadError("");
     setPaymentReceipts(item.__editing && item.canEditPaymentReceipts ? { cash: item.cashReceipts || [], credit: item.creditReceipts || [] } : { cash: [], credit: [] });
-    setIsEditing(!!item.__editing);
   }, [item.id, item.updatedAt]);
 
   useEffect(() => {
@@ -3198,9 +3200,9 @@ export function PaymentPreview({ item, projects, letters, supplyRequests, curren
                 <PreviewRow compact editing={canEditRequest} colon label="موضوع درخواست" value={canEditRequest ? <input className={inputClass} value={editForm.title} onChange={(event) => setEditField("title", event.target.value)} /> : (item.title || "—")} />
                 <PreviewRow compact editing={canEditRequest} colon label="شرح درخواست" value={canEditRequest ? <textarea className={`${inputClass} h-[68px] min-h-[68px] resize-y py-1.5 leading-6`} value={editForm.description} onChange={(event) => setEditField("description", event.target.value)} /> : (item.description || "—")} />
                 <div className="grid grid-cols-1 divide-y divide-black/10 md:grid-cols-3 md:divide-y-0 md:[&>*+*]:border-r md:[&>*+*]:border-black/20 dark:md:[&>*+*]:border-white/15 dark:divide-white/10">
-                  <PreviewRow compact editing={canEditReturnedAmount} colon leader={!canEditReturnedAmount} label="مبلغ درخواست" ltr={!canEditReturnedAmount} value={canEditReturnedAmount ? <div className="flex items-center gap-2"><MoneyInput decimals={editForm.currencyTypeId ? 2 : 0} value={editForm.amount} onChange={(value) => setEditField("amount", value)} /><select aria-label="ارز مبلغ درخواست" className={`${inputClass} !w-24 shrink-0`} value={editForm.currencyTypeId} onChange={(event) => setEditForm((old) => ({ ...old, currencyTypeId: event.target.value, amount: event.target.value ? decimalMoney(old.amount) : money(String(old.amount).split(".")[0]), exchangeRate: event.target.value ? old.exchangeRate : "" }))}><option value="">ریال</option>{currencyTypes.filter((currency) => currencyOptionKey(currency) !== "rial").map((currency) => <option key={currency.id} value={currency.id}>{itemLabel(currency)}</option>)}</select></div> : <span dir="ltr" className="inline-flex items-center gap-1 font-sans"><span>{currencyName}</span><span>{toFa(paymentRequestAmount(item.amount, showCurrencyDecimals))}</span></span>} />
-                  <PreviewRow compact editing={canEditReturnedAmount} colon leader={!canEditReturnedAmount} label="نرخ" ltr={!canEditReturnedAmount} value={canEditReturnedAmount && editForm.currencyTypeId ? <MoneyInput value={editForm.exchangeRate} onChange={(value) => setEditField("exchangeRate", value)} /> : item.currencyTypeId ? toFa(Number(item.exchangeRate || 0).toLocaleString("en-US")) : "—"} />
-                  <PreviewRow compact colon leader={!canEditReturnedAmount} label="مبلغ ریالی درخواست" ltr={!canEditReturnedAmount} value={<span dir="ltr" className="inline-flex items-center gap-1"><span>ریال</span><span>{toFa(canEditReturnedAmount ? exactRialMoney(minorUnitsToDecimal(editRialMinorUnits)) : exactRialMoney(item.rialAmount || item.amount || 0))}</span></span>} />
+                  <PreviewRow compact editing={canEditAmount} colon leader={!canEditAmount} label="مبلغ درخواست" ltr={!canEditAmount} value={canEditAmount ? <div className="flex flex-wrap items-center gap-2"><MoneyInput className="min-w-[110px] flex-1" decimals={editForm.currencyTypeId ? 2 : 0} value={editForm.amount} onChange={(value) => setEditField("amount", value)} /><select aria-label="ارز مبلغ درخواست" className={`${inputClass} !w-24 shrink-0`} value={editForm.currencyTypeId} onChange={(event) => setEditForm((old) => ({ ...old, currencyTypeId: event.target.value, amount: event.target.value ? decimalMoney(old.amount) : money(String(old.amount).split(".")[0]), exchangeRate: event.target.value ? old.exchangeRate : "" }))}><option value="">ریال</option>{currencyTypes.filter((currency) => currencyOptionKey(currency) !== "rial").map((currency) => <option key={currency.id} value={currency.id}>{itemLabel(currency)}</option>)}</select></div> : <span dir="ltr" className="inline-flex items-center gap-1 font-sans"><span>{currencyName}</span><span>{toFa(paymentRequestAmount(item.amount, showCurrencyDecimals))}</span></span>} />
+                  <PreviewRow compact editing={canEditAmount} colon leader={!canEditAmount} label="نرخ" ltr={!canEditAmount} value={canEditAmount && editForm.currencyTypeId ? <MoneyInput value={editForm.exchangeRate} onChange={(value) => setEditField("exchangeRate", value)} /> : item.currencyTypeId ? toFa(Number(item.exchangeRate || 0).toLocaleString("en-US")) : "—"} />
+                  <PreviewRow compact colon leader={!canEditAmount} label="مبلغ ریالی درخواست" ltr={!canEditAmount} value={<span dir="ltr" className="inline-flex items-center gap-1"><span>ریال</span><span>{toFa(canEditAmount ? exactRialMoney(minorUnitsToDecimal(editRialMinorUnits)) : exactRialMoney(item.rialAmount || item.amount || 0))}</span></span>} />
                 </div>
                 <div className="grid grid-cols-1 divide-y divide-black/10 md:grid-cols-3 md:divide-y-0 md:[&>*+*]:border-r md:[&>*+*]:border-black/20 dark:md:[&>*+*]:border-white/15 dark:divide-white/10">
                   <PreviewRow compact editing={canEditRequest} colon leader={!canEditRequest} label="نوع سند" value={canEditRequest ? (
