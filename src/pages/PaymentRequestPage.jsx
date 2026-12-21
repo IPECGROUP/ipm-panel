@@ -1733,7 +1733,6 @@ function filterRequestRows(rows, { query, quick, tagIds, ownership, status, from
     const isIncoming = !isTenkhah && item?.canAct === true && !isMine;
     const isBeneficiary = isTenkhah ? Number(item.beneficiaryUserId) === Number(userId) : item.isBeneficiary === true;
     if (ownership === "mine" && !isMine && !isBeneficiary) return false;
-    if (ownership === "beneficiary" && !isBeneficiary) return false;
     if (ownership === "incoming" && !isIncoming) return false;
     if (start && itemDateKey(item) < start) return false;
     if (from && itemDateKey(item) < from) return false;
@@ -1798,7 +1797,6 @@ function RequestFilterBar({ canViewAllRequests, onShowAllRequests, query, setQue
       <div className="-mx-1 flex flex-nowrap items-center gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
         {canViewAllRequests && <button type="button" onClick={onShowAllRequests} className="inline-flex whitespace-nowrap rounded-full bg-white px-3 py-1.5 text-xs font-medium text-[#c35e0c] shadow-sm ring-1 ring-[#f48120]/50 transition hover:bg-orange-50 dark:bg-transparent dark:text-orange-300 dark:hover:bg-orange-500/10">همه درخواست‌ها</button>}
         <button type="button" onClick={() => setOwnership(ownership === "mine" ? "" : "mine")} className={`inline-flex whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium shadow-sm ring-1 transition ${paymentTagClass(ownership === "mine")}`}>درخواست‌های من</button>
-        <button type="button" onClick={() => setOwnership(ownership === "beneficiary" ? "" : "beneficiary")} className={`inline-flex whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium shadow-sm ring-1 transition ${paymentTagClass(ownership === "beneficiary")}`}>من ذی‌نفع هستم</button>
         <button type="button" onClick={() => setOwnership(ownership === "incoming" ? "" : "incoming")} className={`inline-flex whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium shadow-sm ring-1 transition ${paymentTagClass(ownership === "incoming")}`}>موارد ارسال‌شده به من</button>
         {[['pending', 'در انتظار تأیید'], ['awaiting_payment', 'در انتظار پرداخت'], ['approved', 'پرداخت شد'], ['returned', 'برگشت خورد'], ['rejected', 'رد شد'], ['tenkhah', 'تنخواه']].map(([key, label]) => <button key={key} type="button" onClick={() => setStatus(status === key ? "" : key)} className={`inline-flex whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium transition ${statusBadgeClass(key, status === key)}`}>{label}</button>)}
         {QUICK_FILTERS.map(([key, label]) => (
