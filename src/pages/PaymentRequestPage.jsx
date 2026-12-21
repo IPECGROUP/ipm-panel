@@ -1598,7 +1598,9 @@ export default function PaymentRequestPage() {
         </div>
       </div>
     </Card>
-    {selected && <PaymentPreview
+    {selected && (selected.beneficiaryOnly ? <BeneficiaryPreview
+      item={selected} projects={projects} currencyTypes={currencyTypes} onClose={() => setSelected(null)}
+    /> : <PaymentPreview
       item={selected}
       projects={projects}
       letters={letters}
@@ -1622,7 +1624,7 @@ export default function PaymentRequestPage() {
           setSearchParams({}, { replace: true });
         }
       }}
-    />}
+    />)}
     {selectedTenkhah && <TenkhahPreviewV4 item={selectedTenkhah} userId={user?.id} api={api} onRefresh={loadItems} onClose={() => {
       setSelectedTenkhah(null);
       if (requestedRequestId) {
@@ -1729,7 +1731,9 @@ function filterRequestRows(rows, { query, quick, tagIds, ownership, status, from
     const isTenkhah = item?.requestType === "tenkhah";
     const isMine = Number(item?.createdById) === Number(userId);
     const isIncoming = !isTenkhah && item?.canAct === true && !isMine;
-    if (ownership === "mine" && !isMine) return false;
+    const isBeneficiary = isTenkhah ? Number(item.beneficiaryUserId) === Number(userId) : item.isBeneficiary === true;
+    if (ownership === "mine" && !isMine && !isBeneficiary) return false;
+    if (ownership === "beneficiary" && !isBeneficiary) return false;
     if (ownership === "incoming" && !isIncoming) return false;
     if (start && itemDateKey(item) < start) return false;
     if (from && itemDateKey(item) < from) return false;
@@ -1745,7 +1749,7 @@ function filterRequestRows(rows, { query, quick, tagIds, ownership, status, from
     if (!q) return true;
     const budgetCode = budgetCodeForProject(item.budgetCode, item.projectCode);
     const budgetName = budgetNames.get(`${item.projectId}:${budgetCode}`) || "";
-    const hay = [item.serial, item.dateFa, item.dateJalali, item.title, item.description, item.budgetCode, budgetName, item.projectName, item.projectCode, item.status, item.displayStatus, item.requestType]
+    const hay = [item.serial, item.dateFa, item.dateJalali, item.title, item.description, item.beneficiaryName, item.beneficiaryUsername, item.budgetCode, budgetName, item.projectName, item.projectCode, item.status, item.displayStatus, item.requestType]
       .map(normalizeSearch)
       .join(" ");
     const amountQuery = q.replace(/[\s,٬٫.]/g, "");
@@ -1794,6 +1798,7 @@ function RequestFilterBar({ canViewAllRequests, onShowAllRequests, query, setQue
       <div className="-mx-1 flex flex-nowrap items-center gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
         {canViewAllRequests && <button type="button" onClick={onShowAllRequests} className="inline-flex whitespace-nowrap rounded-full bg-white px-3 py-1.5 text-xs font-medium text-[#c35e0c] shadow-sm ring-1 ring-[#f48120]/50 transition hover:bg-orange-50 dark:bg-transparent dark:text-orange-300 dark:hover:bg-orange-500/10">همه درخواست‌ها</button>}
         <button type="button" onClick={() => setOwnership(ownership === "mine" ? "" : "mine")} className={`inline-flex whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium shadow-sm ring-1 transition ${paymentTagClass(ownership === "mine")}`}>درخواست‌های من</button>
+        <button type="button" onClick={() => setOwnership(ownership === "beneficiary" ? "" : "beneficiary")} className={`inline-flex whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium shadow-sm ring-1 transition ${paymentTagClass(ownership === "beneficiary")}`}>من ذی‌نفع هستم</button>
         <button type="button" onClick={() => setOwnership(ownership === "incoming" ? "" : "incoming")} className={`inline-flex whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium shadow-sm ring-1 transition ${paymentTagClass(ownership === "incoming")}`}>موارد ارسال‌شده به من</button>
         {[['pending', 'در انتظار تأیید'], ['awaiting_payment', 'در انتظار پرداخت'], ['approved', 'پرداخت شد'], ['returned', 'برگشت خورد'], ['rejected', 'رد شد'], ['tenkhah', 'تنخواه']].map(([key, label]) => <button key={key} type="button" onClick={() => setStatus(status === key ? "" : key)} className={`inline-flex whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium transition ${statusBadgeClass(key, status === key)}`}>{label}</button>)}
         {QUICK_FILTERS.map(([key, label]) => (
@@ -1918,13 +1923,33 @@ function LegacyBudgetTreePickerModal({ items, selectedCode, query, onQueryChange
   );
 }
 
+function BeneficiaryPreview({ item, projects, currencyTypes, onClose }) {
+  useEffect(() => {
+    const close = (event) => { if (event.key === "Escape") onClose(); };
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [onClose]);
+  return <ChoiceModal title="خلاصه درخواست پرداخت" onClose={onClose}>
+    <div className="grid gap-3 p-3 sm:grid-cols-2">
+      <PreviewRow label="شماره درخواست" value={toFa(displayPaymentSerial(item, projects))} />
+      <PreviewRow label="تاریخ" value={toFa(item.dateFa || "—")} />
+      <PreviewRow label="درخواست‌کننده" value={item.createdByName || "—"} />
+      <PreviewRow label="ذی‌نفع" value={item.beneficiaryName} />
+      <PreviewRow label="موضوع" value={item.title} />
+      <PreviewRow label="پروژه" value={[item.projectCode, item.projectName].filter(Boolean).join(" - ") || "—"} />
+      <PreviewRow label="مبلغ" value={`${toFa(paymentRequestAmount(item.amount, Boolean(item.currencyTypeId)))} ${currencyNameOf(item.currencyTypeId, currencyTypes)}`} />
+      <PreviewRow label="وضعیت" value={<WaitingUnitCell item={item} />} />
+    </div>
+  </ChoiceModal>;
+}
+
 function ChoiceModal({ title, query, onQueryChange, loading, children, onClose }) {
   return createPortal(
     <div className="fixed inset-0 z-[10000] flex items-center justify-center p-3 sm:p-5" dir="rtl">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-[2px]" onClick={onClose} />
       <div className="relative flex max-h-[min(88vh,700px)] w-[min(760px,calc(100vw-24px))] flex-col overflow-hidden rounded-2xl border border-black/10 bg-white text-neutral-900 shadow-2xl dark:border-white/10 dark:bg-neutral-900 dark:text-white">
         <div className="flex items-center justify-between border-b border-black/10 px-4 py-3 dark:border-white/10"><b className="text-sm">{title}</b><button type="button" onClick={onClose} className="grid h-10 w-10 place-items-center rounded-xl border border-black/10 text-xl dark:border-white/10" aria-label="بستن">×</button></div>
-        <div className="border-b border-black/10 p-3 dark:border-white/10"><input autoFocus value={query} onChange={(event) => onQueryChange(event.target.value)} className={inputClass} placeholder="جستجو با شماره، موضوع یا شرح..." /></div>
+        {onQueryChange && <div className="border-b border-black/10 p-3 dark:border-white/10"><input autoFocus value={query} onChange={(event) => onQueryChange(event.target.value)} className={inputClass} placeholder="جستجو با شماره، موضوع یا شرح..." /></div>}
         <div className="min-h-40 flex-1 overflow-y-auto p-2">{loading ? <div className="p-5 text-center text-sm text-neutral-500">در حال دریافت...</div> : children}</div>
       </div>
     </div>, document.body
