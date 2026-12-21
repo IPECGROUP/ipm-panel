@@ -1886,21 +1886,21 @@ function PettyCashExpenseForm({ storageKey, sync, recovery, readFailed, onSubmit
       onClose={() => setBudgetPickerOpen(false)} />}
     {attachmentEditorOpen && <AdvancedFileUploadModal
       title="بارگذاری پیوست‌های هزینه" files={attachments} multiple
-      accept=".pdf,.jpg,.jpeg,.png,.webp" allowedTypes="PDF، JPG، PNG و WebP"
+      accept=".pdf,.jpg,.jpeg,.jfif,.jifi,.png,.webp" allowedTypes="PDF، JPG، JFIF، PNG و WebP"
       selectionHint={error || "می‌توانید چند فایل را هم‌زمان انتخاب یا رها کنید. حداکثر ۲۰ فایل برای هر ردیف."}
       onUpload={(fileList) => {
         const selected = Array.from(fileList || []);
         if (attachments.length + selected.length > 20) return setError("برای هر ردیف حداکثر ۲۰ فایل انتخاب کنید.");
-        const invalid = selected.find((file) => !/\.(jpe?g|png|webp|pdf)$/i.test(file.name) || file.size > 25 * 1024 * 1024);
-        if (invalid) return setError("فقط PDF، JPG، PNG یا WebP تا ۲۵ مگابایت مجاز است.");
+        const invalid = selected.find((file) => !/\.(jpe?g|jfif|jifi|png|webp|pdf)$/i.test(file.name) || file.size > 25 * 1024 * 1024);
+        if (invalid) return setError("فقط PDF، JPG، JFIF، PNG یا WebP تا ۲۵ مگابایت مجاز است.");
         setError("");
         setAttachments((current) => [...current, ...selected.map((file) => ({ name: file.name, file }))]);
       }}
       onRemove={(index) => setAttachments((current) => current.filter((_, position) => position !== index))}
-      isEditableFile={(file) => /\.(jpe?g|png|webp)$/i.test(file.name || "")}
+      isEditableFile={(file) => /\.(jpe?g|jfif|jifi|png|webp)$/i.test(file.name || "")}
       onEditFile={(_, index) => { setPhotoEditIndex(index); setAttachmentEditorOpen(false); }}
       onClose={() => setAttachmentEditorOpen(false)} />}
-    {photoEditIndex !== null && attachments[photoEditIndex] && <PettyCashPhotoEditor
+    {photoEditIndex !== null && attachments[photoEditIndex] && <PettyCashPhotoEditor allowJfif
       initialFile={attachments[photoEditIndex].file}
       initialUrl={attachments[photoEditIndex].file ? undefined : attachments[photoEditIndex].url}
       initialName={attachments[photoEditIndex].name}
@@ -1992,7 +1992,7 @@ async function compressExpensePhoto(source, image, turns, crop) {
   return { file, width: canvas.width, height: canvas.height };
 }
 
-export function PettyCashPhotoEditor({ initialFile, initialUrl, initialName, onClose, onConfirm, onAddImages, onViewFiles, title = "پیوست هزینه", zIndex = 1500 }) {
+export function PettyCashPhotoEditor({ allowJfif = false, initialFile, initialUrl, initialName, onClose, onConfirm, onAddImages, onViewFiles, title = "پیوست هزینه", zIndex = 1500 }) {
   const [source, setSource] = useState(null);
   const [image, setImage] = useState(null);
   const [documentFile, setDocumentFile] = useState(null);
@@ -2015,13 +2015,17 @@ export function PettyCashPhotoEditor({ initialFile, initialUrl, initialName, onC
 
   const choosePhoto = useCallback(async (file) => {
     if (!file) return;
-    if (!/\.(jpe?g|png|webp|pdf)$/i.test(file.name)) {
-      setError("فایل PDF، JPG، PNG یا WebP انتخاب کنید.");
+    const jfif = allowJfif && /\.(jfif|jifi)$/i.test(file.name);
+    if (!jfif && !/\.(jpe?g|png|webp|pdf)$/i.test(file.name)) {
+      setError(allowJfif ? "فایل PDF، JPG، JFIF، PNG یا WebP انتخاب کنید." : "فایل PDF، JPG، PNG یا WebP انتخاب کنید.");
       return;
     }
     if (file.size > 25 * 1024 * 1024) {
       setError("حجم پیوست باید کمتر از ۲۵ مگابایت باشد.");
       return;
+    }
+    if (jfif && file.type !== "image/jpeg") {
+      file = new File([file], file.name, { type: "image/jpeg", lastModified: file.lastModified });
     }
     if (/\.pdf$/i.test(file.name)) {
       const header = new TextDecoder().decode(await file.slice(0, 5).arrayBuffer());
@@ -2048,12 +2052,12 @@ export function PettyCashPhotoEditor({ initialFile, initialUrl, initialName, onC
     } finally {
       if (loadTokenRef.current === token) setLoading(false);
     }
-  }, []);
+  }, [allowJfif]);
 
   useEffect(() => {
     const controller = new AbortController();
     if (initialFile) choosePhoto(initialFile);
-    else if (initialUrl && /\.(jpe?g|png|webp|pdf)$/i.test(initialUrl)) {
+    else if (initialUrl && (/\.(jpe?g|png|webp|pdf)$/i.test(initialUrl) || (allowJfif && /\.(jfif|jifi)$/i.test(initialUrl)))) {
       setLoading(true);
       fetch(initialUrl, { credentials: "include", signal: controller.signal })
         .then(async (response) => {
@@ -2064,7 +2068,7 @@ export function PettyCashPhotoEditor({ initialFile, initialUrl, initialName, onC
         .catch((reason) => { if (reason.name !== "AbortError") { setError(reason.message); setLoading(false); } });
     }
     return () => { controller.abort(); loadTokenRef.current += 1; };
-  }, [initialFile, initialUrl, initialName, choosePhoto]);
+  }, [initialFile, initialUrl, initialName, choosePhoto, allowJfif]);
 
   useEffect(() => {
     if (!documentFile) { setDocumentUrl(""); return; }
@@ -2182,7 +2186,7 @@ export function PettyCashPhotoEditor({ initialFile, initialUrl, initialName, onC
           <button type="button" onClick={onClose} aria-label="بستن پنجره پیوست" className="grid h-10 w-10 place-items-center rounded-xl bg-black text-white transition hover:bg-neutral-800"><X className="h-4 w-4" /></button>
         </header>
         <div className="min-h-0 overflow-y-auto p-4 sm:p-5">
-          <input ref={inputRef} type="file" accept="image/jpeg,image/png,image/webp,application/pdf,.pdf" multiple={Boolean(onAddImages)} className="hidden"
+          <input ref={inputRef} type="file" accept={`image/jpeg,image/png,image/webp,application/pdf,.pdf${allowJfif ? ",.jfif,.jifi" : ""}`} multiple={Boolean(onAddImages)} className="hidden"
             onChange={(event) => { const files = Array.from(event.target.files || []); if (onAddImages && image) onAddImages(files); else choosePhoto(files[0]); event.target.value = ""; }} />
           {error && <p role="alert" className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
           {image && <div className="mb-4 flex flex-wrap gap-2">
@@ -2212,7 +2216,7 @@ export function PettyCashPhotoEditor({ initialFile, initialUrl, initialName, onC
               {!image ? <button type="button" onClick={() => inputRef.current?.click()} className="flex w-full flex-col items-center justify-center gap-4 py-9">
                 <span className="grid h-16 w-16 place-items-center rounded-2xl border border-neutral-200 bg-white shadow-sm"><img src="/images/icons/upload.svg" alt="" className="h-8 w-8" /></span>
                 <span className="text-sm font-bold sm:text-base">پیوست را اینجا رها کنید یا برای انتخاب کلیک کنید</span>
-                <span className="text-xs text-neutral-500">PDF، JPG، PNG یا WebP</span>
+                <span className="text-xs text-neutral-500">PDF، JPG، {allowJfif && "JFIF، "}PNG یا WebP</span>
               </button> : <>
                 <div dir="ltr" className={`relative overflow-hidden ${cropping ? "cursor-crosshair touch-none" : ""}`}
                   style={{ width: `min(100%, ${ratio * 44}vh)`, aspectRatio: ratio }}

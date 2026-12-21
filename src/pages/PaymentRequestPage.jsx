@@ -351,7 +351,7 @@ function attachmentViewUrl(file) {
 function isImageAttachment(file) {
   const type = String(file?.type || file?.mimeType || "").toLowerCase();
   const name = String(file?.name || file?.originalName || file?.filename || file?.url || file?.path || "");
-  return type.startsWith("image/") || /\.(?:avif|bmp|gif|hei[cf]|jpe?g|png|svg|webp)(?:[?#]|$)/i.test(name);
+  return type.startsWith("image/") || /\.(?:avif|bmp|gif|hei[cf]|jpe?g|jfif|jifi|png|svg|webp)(?:[?#]|$)/i.test(name);
 }
 
 function printImageAttachment(file) {
@@ -817,7 +817,7 @@ export default function PaymentRequestPage() {
 
   const selectPaymentFiles = async (fileList) => {
     const files = Array.from(fileList || []);
-    const editable = files.filter((file) => /\.(jpe?g|png|webp|pdf)$/i.test(file.name));
+    const editable = files.filter((file) => /\.(jpe?g|jfif|jifi|png|webp|pdf)$/i.test(file.name));
     const other = files.filter((file) => !editable.includes(file));
     if (other.length) await uploadFiles(other);
     if (editable.length) {
@@ -847,7 +847,7 @@ export default function PaymentRequestPage() {
   };
 
   const queueMorePaymentImages = (fileList) => {
-    const files = Array.from(fileList || []).filter((file) => /\.(jpe?g|png|webp)$/i.test(file.name));
+    const files = Array.from(fileList || []).filter((file) => /\.(jpe?g|jfif|jifi|png|webp)$/i.test(file.name));
     if (files.length) setPaymentAttachmentQueue((queue) => [...queue, ...files]);
   };
 
@@ -1475,8 +1475,8 @@ export default function PaymentRequestPage() {
           </div>
           {(error || success) && <div className={`rounded-xl px-3 py-2 text-sm ${error ? "bg-red-50 text-red-700 dark:bg-red-950/30 dark:text-red-300" : "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300"}`}>{error || success}</div>}
         </form>}
-        {uploadOpen && <AdvancedFileUploadModal title="بارگذاری اسناد درخواست پرداخت" files={form.attachments} uploading={uploading} onSelectFiles={selectPaymentFiles} onRemove={removeAttachment} onEditFile={editPaymentImage} isEditableFile={(file) => /\.(jpe?g|png|webp)$/i.test(file.name || file.url || "")} accept="image/*,.pdf,.doc,.docx,.rtf,.xls,.xlsx,.xlsm,.csv" allowedTypes="تصویر، PDF، Word و Excel" multiple selectionHint="می‌توانید چند فایل را هم‌زمان انتخاب یا رها کنید." onClose={() => setUploadOpen(false)} />}
-        {paymentAttachmentEditor && <AttachmentImageEditor
+        {uploadOpen && <AdvancedFileUploadModal title="بارگذاری اسناد درخواست پرداخت" files={form.attachments} uploading={uploading} onSelectFiles={selectPaymentFiles} onRemove={removeAttachment} onEditFile={editPaymentImage} isEditableFile={(file) => /\.(jpe?g|jfif|jifi|png|webp)$/i.test(file.name || file.url || "")} accept="image/*,.jfif,.jifi,.pdf,.doc,.docx,.rtf,.xls,.xlsx,.xlsm,.csv" allowedTypes="تصویر، PDF، Word و Excel" multiple selectionHint="می‌توانید چند فایل را هم‌زمان انتخاب یا رها کنید." onClose={() => setUploadOpen(false)} />}
+        {paymentAttachmentEditor && <AttachmentImageEditor allowJfif
           key={paymentAttachmentEditor.file ? `${paymentAttachmentEditor.file.name}-${paymentAttachmentEditor.file.lastModified}-${paymentAttachmentEditor.sequence}` : `${paymentAttachmentEditor.existing?.url}-${paymentAttachmentEditor.index}`}
           title="پیوست درخواست پرداخت"
           initialFile={paymentAttachmentEditor.file}
@@ -2015,7 +2015,7 @@ function PaymentUploadModal({ files, uploading, onUpload, onRemove, onClose }) {
                       <img src="/images/icons/upload.svg" alt="" className="h-5 w-5 invert dark:invert-0" />
                       {uploading ? "در حال بارگذاری..." : "انتخاب فایل"}
                     </button>
-                    <input ref={inputRef} type="file" multiple accept="image/*,.heic,.heif,.pdf" className="hidden" onChange={(event) => { handleFiles(event.target.files); event.target.value = ""; }} />
+                    <input ref={inputRef} type="file" multiple accept="image/*,.jfif,.jifi,.heic,.heif,.pdf" className="hidden" onChange={(event) => { handleFiles(event.target.files); event.target.value = ""; }} />
                   </div>
                 </div>
               </div>
@@ -2677,7 +2677,7 @@ export function PaymentPreview({ item, projects, letters, supplyRequests, curren
 
   const selectEditPaymentFiles = async (fileList) => {
     const files = Array.from(fileList || []);
-    const editable = files.filter((file) => /\.(jpe?g|png|webp|pdf)$/i.test(file.name));
+    const editable = files.filter((file) => /\.(jpe?g|jfif|jifi|png|webp|pdf)$/i.test(file.name));
     const other = files.filter((file) => !editable.includes(file));
     if (other.length && !(await uploadEditFiles(other))) return;
     if (editable.length) {
@@ -2863,7 +2863,7 @@ export function PaymentPreview({ item, projects, letters, supplyRequests, curren
         url = "";
       }
       const type = String(file?.type || file?.mimeType || "").toLowerCase();
-      const isImage = type.startsWith("image/") || /\.(png|jpe?g|webp|gif|bmp|svg|hei[cf])(?:\?|#|$)/i.test(rawUrl);
+      const isImage = type.startsWith("image/") || /\.(png|jpe?g|jfif|jifi|webp|gif|bmp|svg|hei[cf])(?:\?|#|$)/i.test(rawUrl);
       if (isHeicAttachment(file)) url = attachmentViewUrl(file);
       const isPdf = type.includes("pdf") || /\.pdf(?:\?|#|$)/i.test(rawUrl) || /\.pdf$/i.test(name);
       const preview = !url
@@ -3324,16 +3324,16 @@ export function PaymentPreview({ item, projects, letters, supplyRequests, curren
           {imageAttachment && <ImageAttachmentViewer file={imageAttachment} onClose={() => setImageAttachment(null)} />}
           {editUploadOpen && <AdvancedFileUploadModal title="بارگذاری اسناد درخواست پرداخت" files={editAttachments} uploading={editUploading} onSelectFiles={selectEditPaymentFiles} onRemove={removeEditAttachment}
             onEditFile={(file, index) => { setEditAttachmentQueue([]); setEditAttachmentEditor({ existing: file, index }); setEditUploadOpen(false); }}
-            isEditableFile={(file) => /\.(jpe?g|png|webp|pdf)$/i.test(file.name || file.url || "")}
-            accept="image/*,.pdf,.doc,.docx,.rtf,.xls,.xlsx,.xlsm,.csv" allowedTypes="تصویر، PDF، Word و Excel" multiple selectionHint="می‌توانید چند فایل را هم‌زمان انتخاب یا رها کنید."
+            isEditableFile={(file) => /\.(jpe?g|jfif|jifi|png|webp|pdf)$/i.test(file.name || file.url || "")}
+            accept="image/*,.jfif,.jifi,.pdf,.doc,.docx,.rtf,.xls,.xlsx,.xlsm,.csv" allowedTypes="تصویر، PDF، Word و Excel" multiple selectionHint="می‌توانید چند فایل را هم‌زمان انتخاب یا رها کنید."
             zIndex={10000} onClose={() => setEditUploadOpen(false)} />}
-          {receiptUploadKind && <AdvancedFileUploadModal title={`بارگذاری رسید پرداخت ${receiptUploadKind === "cash" ? "نقدی" : "اعتباری"}`} files={paymentReceipts[receiptUploadKind]} uploading={receiptUploading} onSelectFiles={uploadPaymentReceipts} onRemove={(index) => removePaymentReceipt(receiptUploadKind, index)} accept="image/*,.pdf,.doc,.docx,.rtf,.xls,.xlsx,.xlsm,.csv" allowedTypes="تصویر، PDF، Word و Excel" multiple selectionHint="می‌توانید چند رسید را هم‌زمان انتخاب یا رها کنید." zIndex={10000} onClose={() => setReceiptUploadKind(null)} />}
-          {editAttachmentEditor && <AttachmentImageEditor
+          {receiptUploadKind && <AdvancedFileUploadModal title={`بارگذاری رسید پرداخت ${receiptUploadKind === "cash" ? "نقدی" : "اعتباری"}`} files={paymentReceipts[receiptUploadKind]} uploading={receiptUploading} onSelectFiles={uploadPaymentReceipts} onRemove={(index) => removePaymentReceipt(receiptUploadKind, index)} accept="image/*,.jfif,.jifi,.pdf,.doc,.docx,.rtf,.xls,.xlsx,.xlsm,.csv" allowedTypes="تصویر، PDF، Word و Excel" multiple selectionHint="می‌توانید چند رسید را هم‌زمان انتخاب یا رها کنید." zIndex={10000} onClose={() => setReceiptUploadKind(null)} />}
+          {editAttachmentEditor && <AttachmentImageEditor allowJfif
             key={editAttachmentEditor.file ? `${editAttachmentEditor.file.name}-${editAttachmentEditor.file.lastModified}-${editAttachmentEditor.sequence}` : `${editAttachmentEditor.existing?.url}-${editAttachmentEditor.index}`}
             title="پیوست درخواست پرداخت" initialFile={editAttachmentEditor.file} initialUrl={editAttachmentEditor.existing?.url} initialName={editAttachmentEditor.existing?.name}
             zIndex={10001} onClose={() => { setEditAttachmentQueue([]); setEditAttachmentEditor(null); setEditUploadOpen(true); }}
             onConfirm={confirmEditPaymentAttachment}
-            onAddImages={(fileList) => setEditAttachmentQueue((queue) => [...queue, ...Array.from(fileList || []).filter((file) => /\.(jpe?g|png|webp)$/i.test(file.name))])} />}
+            onAddImages={(fileList) => setEditAttachmentQueue((queue) => [...queue, ...Array.from(fileList || []).filter((file) => /\.(jpe?g|jfif|jifi|png|webp)$/i.test(file.name))])} />}
           {editLetterPickerOpen && <RelatedLettersPickerModal
             api={api}
             query={editLetterPickerQuery}
