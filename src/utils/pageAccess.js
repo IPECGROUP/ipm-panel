@@ -104,6 +104,7 @@ export function canOpenPage(user, pathname) {
   // checked before the general role/page-permission rules so administrators
   // outside that list cannot open a settings URL directly.
   if (isSettingsRoute(path) && !canAccessSettings(user)) return false;
+  if (path === "/supply/request" && user?.canCreateHrSupply === true) return true;
 
   const isAdmin = String(user?.role || "").toLowerCase() === "admin";
   const matched = ROUTE_PERMISSION_PAGES.find(([route]) => path === route || path.startsWith(`${route}/`));

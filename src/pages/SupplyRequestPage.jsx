@@ -717,7 +717,7 @@ export default function SupplyRequestPage() {
       for (const file of files) {
         const body = new FormData();
         body.append("file", file);
-        const response = await fetch("/api/upload/payment-doc", {
+        const response = await fetch("/api/upload/payment-doc?supplyRequest=1", {
           method: "POST",
           credentials: "include",
           headers: user?.id != null ? { "x-user-id": String(user.id) } : undefined,
@@ -1495,7 +1495,7 @@ function SupplyRequestEditForm({ item, projects, currencyTypes, requestTypes, bu
       for (const file of files) {
         const body = new FormData();
         body.append("file", file);
-        const response = await fetch("/api/upload/payment-doc", {
+        const response = await fetch("/api/upload/payment-doc?supplyRequest=1", {
           method: "POST",
           credentials: "include",
           headers: user?.id != null ? { "x-user-id": String(user.id) } : {},
