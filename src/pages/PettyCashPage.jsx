@@ -1,3 +1,5 @@
+import { removePettyCashDraft } from "../utils/pettyCashDraftStorage.js";
+import { DraftSync, prepareExpenseItems, recoverDraft, resumeDrafts } from "../utils/pettyCashDraftSync.js";
 import { useNotificationView } from "../hooks/useNotifications.js";
 import { createElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -322,7 +324,7 @@ export default function PettyCashPage() {
   const [activeDraft, setActiveDraft] = useState(null);
   const [reportSaving, setReportSaving] = useState(false);
   const [expenseAccess, setExpenseAccess] = useState({ loading: true, received: 0n, available: 0n, error: "" });
-  const [expenseStartError, setExpenseStartError] = useState("");
+
   const [searchQuery, setSearchQuery] = useState("");
   const [reportFromDate, setReportFromDate] = useState("");
   const [reportToDate, setReportToDate] = useState("");
@@ -371,6 +373,19 @@ export default function PettyCashPage() {
     setReportError("");
     return nextReports;
   }, [userId]);
+  useEffect(() => {
+    if (!userId) return;
+    const resume = () => resumeDrafts(userId);
+    const refresh = () => loadReports().catch((reason) => setReportError(reason.message));
+    window.addEventListener("online", resume);
+    window.addEventListener("petty-drafts-refresh", refresh);
+    resume();
+    return () => {
+      window.removeEventListener("online", resume);
+      window.removeEventListener("petty-drafts-refresh", refresh);
+    };
+  }, [userId, loadReports]);
+
   const loadExpenseAccess = useCallback(async () => {
     if (!userId) return;
     try {
@@ -452,7 +467,9 @@ export default function PettyCashPage() {
     try {
       const results = await Promise.allSettled(selectedReports.map(async (report) => {
         const response = await fetch("/api/petty-cash-expenses", { method: "DELETE", credentials: "include", headers: { "Content-Type": "application/json", "x-user-id": String(userId || "") }, body: JSON.stringify({ action: report.initialStage === "draft" ? "delete_draft_report" : "delete_report", reportId: report.id, expectedVersion: report.version }) });
-        const data = await response.json(); if (!response.ok) throw new Error(data.error); return report.id;
+        const data = await response.json(); if (!response.ok) throw new Error(data.error);
+        if (report.initialStage === "draft") await removePettyCashDraft(recoveryKey(userId, report)).catch(() => {});
+        return report.id;
       }));
       const deleted = new Set(results.filter((result) => result.status === "fulfilled").map((result) => String(result.value)));
       setReports((previous) => previous.filter((report) => !deleted.has(String(report.id))));
@@ -501,13 +518,8 @@ export default function PettyCashPage() {
             <button type="button" onClick={() => setSummaryOpen(true)} aria-haspopup="dialog"
               className="h-10 rounded-xl px-3 text-sm font-semibold ring-1 ring-black/15 transition hover:bg-black/5 dark:ring-neutral-800 dark:hover:bg-white/10">تنخواه‌های من</button>
             <button type="button" disabled={reportSaving} onClick={() => {
-               if (expenseFormOpen) { setExpenseFormOpen(false); setActiveDraft(null); setExpenseFormKey((current) => current + 1); setExpenseStartError(""); return; }
-               const hasOwnDraft = reports.some((report) => report.initialStage === "draft" && String(report.createdById) === String(userId));
-               if (hasOwnDraft) { setExpenseStartError(""); setExpenseFormOpen(true); return; }
-              if (expenseAccess.loading) return setExpenseStartError("مانده تنخواه در حال دریافت است. دوباره تلاش کنید.");
-              if (expenseAccess.error) return setExpenseStartError(expenseAccess.error);
-              if (expenseAccess.available <= 0n) return setExpenseStartError(expenseAccess.received <= 0n ? "برای ثبت هزینه، ابتدا باید تنخواه دریافت کنید." : "مانده تنخواه تسویه‌نشده‌ای برای ثبت هزینه جدید وجود ندارد.");
-              setExpenseStartError(""); setExpenseFormOpen(true);
+               if (expenseFormOpen) { setExpenseFormOpen(false); setActiveDraft(null); setExpenseFormKey((current) => current + 1); return; }
+              setExpenseFormOpen(true);
             }}
               title={expenseFormOpen ? "بستن" : "افزودن"}
               aria-label={expenseFormOpen ? "بستن فرم ثبت هزینه‌ها" : "افزودن"} aria-expanded={expenseFormOpen}
@@ -516,10 +528,10 @@ export default function PettyCashPage() {
             </button>
           </div>
         </header>
-        {expenseStartError && <p role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700">{expenseStartError}</p>}
+
          {expenseFormOpen && <div>
           <PettyCashExpenseTab key={expenseFormKey} initialReport={activeDraft} availableBalance={expenseAccess.available} onBusyChange={setReportSaving}
-            onChooseDraft={(draft) => { setActiveDraft(draft); setExpenseFormKey((current) => current + 1); setExpenseStartError(""); }}
+            onChooseDraft={(draft) => { setActiveDraft(draft); setExpenseFormKey((current) => current + 1); }}
             onDeleted={() => { setReports((current) => current.filter((report) => report.id !== activeDraft?.id)); setActiveDraft(null); setExpenseFormOpen(false); setExpenseFormKey((current) => current + 1); loadReports().catch((reason) => setReportError(reason.message)); }}
             onDraftSaved={(_report, savedReports) => {
             setReports(savedReports);
@@ -1024,7 +1036,7 @@ function PettyCashReportReview({ report, onReviewed, onRevise, onBusyChange, onR
                     onKeyDown={(event) => { if (event.target === event.currentTarget && ["Enter", " "].includes(event.key)) { event.preventDefault(); viewRow(item); } }}
                     className={`h-13 cursor-pointer border-t border-neutral-200 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-200 ${viewedRowIds.has(item.id) ? "bg-neutral-200/70 hover:bg-neutral-200" : "bg-neutral-50/40 hover:bg-neutral-100"}`}>
                     <td className="px-2">{toFa(index + 1)}</td>
-                     <td className="break-words px-3 py-2 text-right leading-5"><span className="block text-[11px] text-neutral-500">{toFa(item.expenseDate)}</span>{toFa(item.description)}</td><td className="break-words px-2 py-2 leading-5">{!item.budgetCode ? "عودت" : canEditPlanning ? <select aria-label={`کد بودجه ردیف ${index + 1}`} value={reviewBudgetCodes[item.id] || ""} disabled={saving || !reviewProjectCode} onClick={(event) => event.stopPropagation()} onChange={(event) => setReviewBudgetCodes((current) => ({ ...current, [item.id]: event.target.value }))} className="h-9 w-full rounded-lg border border-neutral-300 bg-white px-1 text-xs"><option value="">انتخاب کد بودجه</option>{reviewBudgetOptions.map((budget) => <option key={budget.value} value={budget.value}>{toFa(budget.code)}{budget.center_desc ? ` - ${budget.center_desc}` : ""}</option>)}</select> : <><span className="block" dir="ltr">{toFa(fullBudgetCode(item.budgetCode, report.projectCode) || "—")}</span>{budgetNames.get(fullBudgetCode(item.budgetCode, report.projectCode)) && <span className="block text-[11px] text-neutral-600">{budgetNames.get(fullBudgetCode(item.budgetCode, report.projectCode))}</span>}</>}</td>
+                     <td className="break-words px-3 py-2 text-right leading-5"><span className="block text-[11px] text-neutral-500">{toFa(item.expenseDate)}</span>{toFa(item.description)}</td><td className="break-words px-2 py-2 leading-5">{!item.budgetCode ? (item.entryMode === "expense" ? "—" : "عودت") : canEditPlanning ? <select aria-label={`کد بودجه ردیف ${index + 1}`} value={reviewBudgetCodes[item.id] || ""} disabled={saving || !reviewProjectCode} onClick={(event) => event.stopPropagation()} onChange={(event) => setReviewBudgetCodes((current) => ({ ...current, [item.id]: event.target.value }))} className="h-9 w-full rounded-lg border border-neutral-300 bg-white px-1 text-xs"><option value="">انتخاب کد بودجه</option>{reviewBudgetOptions.map((budget) => <option key={budget.value} value={budget.value}>{toFa(budget.code)}{budget.center_desc ? ` - ${budget.center_desc}` : ""}</option>)}</select> : <><span className="block" dir="ltr">{toFa(fullBudgetCode(item.budgetCode, report.projectCode) || "—")}</span>{budgetNames.get(fullBudgetCode(item.budgetCode, report.projectCode)) && <span className="block text-[11px] text-neutral-600">{budgetNames.get(fullBudgetCode(item.budgetCode, report.projectCode))}</span>}</>}</td>
                     <td className="px-2 tabular-nums"><span className="block">{expenseAmountLabel(item)}</span>{item.currencyTypeId && <span className="block text-[11px] text-neutral-500">{money(item.amount)} ریال</span>}</td>
                   </tr>;
                 })}</tbody>
@@ -1252,19 +1264,55 @@ function Field({ label, required = false, children }) {
   </label>;
 }
 
-function PettyCashExpenseTab({ onSubmitted, onDraftSaved, onDeleted, onChooseDraft, onBusyChange, initialReport, availableBalance = null }) {
+function recoveryKey(userId, report) {
+  return `expense:${userId}:${report ? `${report.id}:${report.version}` : "new"}`;
+}
+
+function PettyCashExpenseTab(props) {
+  const { user } = useAuth();
+  const report = props.initialReport;
+  const storageKey = user?.id && (!report || report.initialStage === "draft") ? recoveryKey(user.id, report) : null;
+  const [loaded, setLoaded] = useState(null);
+  useEffect(() => {
+    if (!storageKey) return;
+    let active = true;
+    const urls = [];
+    recoverDraft(storageKey, user.id, report).then((sync) => {
+      const recovery = sync.latest;
+      if (!active) return;
+      const restore = (file) => {
+        if (file.file && file.url?.startsWith("blob:")) {
+          file.url = URL.createObjectURL(file.file);
+          urls.push(file.url);
+        }
+      };
+      recovery?.items?.forEach((item) => {
+        item.files?.forEach(restore);
+        item.fileUrl = item.files?.[0]?.url;
+      });
+      recovery?.attachments?.forEach(restore);
+      setLoaded({ storageKey, recovery, sync });
+    }).catch(() => { if (active) setLoaded({ storageKey, readFailed: true, sync: new DraftSync(storageKey, user.id, report) }); });
+    return () => { active = false; urls.forEach((url) => URL.revokeObjectURL(url)); };
+  }, [storageKey]);
+  if (!user?.id || (storageKey && loaded?.storageKey !== storageKey)) return <p role="status">در حال بازیابی فرم…</p>;
+  return <PettyCashExpenseForm key={storageKey || report?.id} {...props} {...(storageKey ? loaded : {})} />;
+}
+
+function PettyCashExpenseForm({ storageKey, sync, recovery, readFailed, onSubmitted, onDraftSaved, onDeleted, onChooseDraft, onBusyChange, initialReport, availableBalance = null }) {
   const { user } = useAuth();
   const [projects, setProjects] = useState([]);
-  const [projectId, setProjectId] = useState(initialReport ? String(initialReport.projectId) : "");
-  const [reportName, setReportName] = useState(initialReport?.initialStage === "draft" ? initialReport.draftPayload?.reportName || "" : initialReport?.reportName || "");
+  const payload = recovery || initialReport?.draftPayload || {};
+  const [projectId, setProjectId] = useState(String(recovery?.projectId ?? initialReport?.projectId ?? ""));
+  const [reportName, setReportName] = useState(recovery?.reportName ?? (initialReport?.initialStage === "draft" ? payload.reportName || "" : initialReport?.reportName || ""));
   const [budgetItems, setBudgetItems] = useState([]);
   const [currencyTypes, setCurrencyTypes] = useState([]);
-  const [items, setItems] = useState(() => (initialReport?.items || []).map((item) => ({ ...item, files: expenseAttachments(item) })));
-  const [selectedIds, setSelectedIds] = useState(() => new Set());
+  const [items, setItems] = useState(() => (recovery?.items || initialReport?.items || []).map((item) => ({ ...item, files: expenseAttachments(item) })));
+  const [selectedIds, setSelectedIds] = useState(() => new Set(recovery?.selectedIds));
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(10);
-  const [form, setForm] = useState(() => ({ ...emptyForm(), ...(initialReport?.draftPayload?.form || {}) }));
-  const [attachments, setAttachments] = useState(initialReport?.draftPayload?.attachments || []);
+  const [form, setForm] = useState(() => ({ ...emptyForm(), ...(payload.form || {}) }));
+  const [attachments, setAttachments] = useState(payload.attachments || []);
   const [budgetPickerOpen, setBudgetPickerOpen] = useState(false);
   const [budgetPickerQuery, setBudgetPickerQuery] = useState("");
   const [saving, setSaving] = useState(false);
@@ -1277,27 +1325,65 @@ function PettyCashExpenseTab({ onSubmitted, onDraftSaved, onDeleted, onChooseDra
   const menuPopoverRef = useRef(null);
   const [menuPosition, setMenuPosition] = useState(null);
   const [editingExpense, setEditingExpense] = useState(() => {
-    const reportItems = initialReport?.items || [];
-    const rawIndex = initialReport?.draftPayload?.editingExpenseIndex;
+    const reportItems = items;
+    const rawIndex = payload.editingExpenseIndex;
     const index = Number(rawIndex);
     return rawIndex != null && Number.isInteger(index) && index >= 0 && index < reportItems.length ? reportItems[index]
-      : reportItems.find((item) => String(item.id) === String(initialReport?.draftPayload?.editingExpenseId)) || null;
+      : reportItems.find((item) => String(item.id) === String(payload.editingExpenseId)) || null;
   });
-  const [manualEntryOpen, setManualEntryOpen] = useState(Boolean(initialReport?.draftPayload?.manualEntryOpen));
-  const [entryMode, setEntryMode] = useState(initialReport?.draftPayload?.entryMode === "return" || (initialReport?.draftPayload?.editingExpenseId && !initialReport?.draftPayload?.form?.budgetCode) ? "return" : "expense");
+  const [manualEntryOpen, setManualEntryOpen] = useState(Boolean(payload.manualEntryOpen));
+  const [entryMode, setEntryMode] = useState(payload.entryMode || (payload.editingExpenseId && !payload.form?.budgetCode ? "return" : "expense"));
   const [draftConfirmOpen, setDraftConfirmOpen] = useState(false);
   const [draftPickerOpen, setDraftPickerOpen] = useState(false);
   const [draftOptions, setDraftOptions] = useState([]);
   const [draftsLoading, setDraftsLoading] = useState(false);
   const [draftsError, setDraftsError] = useState("");
   const submissionKeyRef = useRef(crypto.randomUUID());
-  const savedDraftRef = useRef(initialReport?.initialStage === "draft" ? { id: initialReport.id, version: initialReport.version } : null);
+  const [syncStatus, setSyncStatus] = useState(sync?.status);
   const previewUrlsRef = useRef(new Set());
+
+  const [storageFailed, setStorageFailed] = useState(readFailed);
+  const initialFields = useRef({ projectId, reportName, form, manualEntryOpen, entryMode, editingExpense, selectedIds, items, attachments });
+  useEffect(() => {
+    if (!sync) return;
+    sync.onStatus = setSyncStatus;
+    sync.storageError = () => setStorageFailed(true);
+    setSyncStatus(sync.status);
+    const flush = () => {
+      if (sync.latest && sync.status !== "conflict") sync.flush().catch(() => {});
+    };
+    const onVisibility = () => { if (document.hidden) flush(); };
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", onVisibility);
+    if (recovery && !recovery.writer) sync.update(recovery);
+    return () => {
+      sync.onStatus = null;
+      sync.storageError = null;
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", onVisibility);
+      if (sync.latest) flush();
+      else if (sync.status === "saved") window.dispatchEvent(new Event("petty-drafts-refresh"));
+    };
+  }, [sync, recovery]);
+
+  const fields = { projectId, reportName, form, manualEntryOpen, entryMode, editingExpenseId: editingExpense?.id,
+    selectedIds: [...selectedIds], items, attachments };
+  useEffect(() => {
+    if (!sync) return;
+    // Opening the form alone should not pin today's date or rewrite files.
+    if (initialFields.current) {
+      const current = { projectId, reportName, form, manualEntryOpen, entryMode, editingExpense, selectedIds, items, attachments };
+      if (Object.keys(current).every((key) => current[key] === initialFields.current[key])) return;
+      initialFields.current = null;
+    }
+    sync.update(fields);
+  }, [sync, projectId, reportName, form, manualEntryOpen, entryMode, editingExpense, selectedIds, items, attachments]);
   const openDraftPicker = async () => {
     setDraftPickerOpen(true);
     setDraftsLoading(true);
     setDraftsError("");
     try {
+      await sync?.flush();
       const freshReports = await fetchExpenseReports(user.id);
       setDraftOptions(freshReports.filter((report) => report.initialStage === "draft" && String(report.createdById) === String(user.id)));
     } catch (reason) {
@@ -1348,59 +1434,35 @@ function PettyCashExpenseTab({ onSubmitted, onDraftSaved, onDeleted, onChooseDra
       .catch(() => setError("دریافت فهرست ارزها انجام نشد."));
   }, [api, user?.id]);
   useEffect(() => {
-    if (!initialReport?.projectId) return;
-    api(`/cost-breakdown?project_id=${encodeURIComponent(initialReport.projectId)}`)
-      .then((data) => setBudgetItems(data.items || []))
-      .catch((reason) => setError(reason.message));
-  }, [api, initialReport?.projectId]);
-
-  const selectProject = async (id) => {
-    setProjectId(id);
-    setPage(0);
-    setSelectedIds(new Set());
-    setEditingExpense(null);
-    setMenuPosition(null);
-    setForm(emptyForm());
-    setAttachments([]);
     setBudgetItems([]);
+    if (!projectId) return;
+    let active = true;
+    api(`/cost-breakdown?project_id=${encodeURIComponent(projectId)}`)
+      .then((data) => { if (active) setBudgetItems(data.items || []); })
+      .catch((reason) => { if (active) setError(reason.message); });
+    return () => { active = false; };
+  }, [api, projectId]);
+
+  const selectProject = (id) => {
+    setProjectId(id);
     setError("");
-    if (!id) return;
-    try {
-      const data = await api(`/cost-breakdown?project_id=${encodeURIComponent(id)}`);
-      setBudgetItems(data.items || []);
-    } catch (reason) {
-      setError(reason.message);
-    }
   };
 
   const addExpense = () => {
-    if (!projectId) return setError("ابتدا پروژه را انتخاب کنید.");
-    if (!reportName.trim()) return setError("نام گزارش را وارد کنید.");
     const selectedCurrency = currencyTypes.find((entry) => String(entry.id) === String(form.currencyTypeId));
-    if (form.currencyTypeId && !selectedCurrency) return setError("ارز انتخاب‌شده معتبر نیست. فهرست ارزها را دوباره دریافت کنید.");
     const rowAmount = rialEquivalent(form.amount, form.currencyTypeId, form.exchangeRate);
-    if (form.currencyTypeId && amount(toEnglishDigits(form.exchangeRate).replace(/[^\d]/g, "")) <= 0n) return setError("نرخ تبدیل به ریال را وارد کنید.");
-    if (!form.expenseDate || !form.description.trim() || (entryMode !== "return" && !form.budgetCode) || rowAmount <= 0n) {
-      return setError(entryMode === "return" ? "تاریخ، شرح و مبلغ مثبت را تکمیل کنید." : "تاریخ، شرح، کد بودجه و مبلغ مثبت را تکمیل کنید.");
-    }
-    const otherRowsAmount = items.reduce((sum, item) => item.id === editingExpense?.id ? sum : sum + amount(item.amount), 0n);
-    if (!initialReport && availableBalance !== null && (availableBalance <= 0n || otherRowsAmount + rowAmount > availableBalance)) {
-      return setError(availableBalance <= 0n ? "مانده‌ای برای ثبت هزینه وجود ندارد." : `مجموع هزینه‌ها نمی‌تواند از مانده تنخواه (${money(availableBalance)} ریال) بیشتر باشد.`);
-    }
-    if (!attachments.length) return setError("پیوست هر ردیف الزامی است.");
-    if (attachments.length > 20) return setError("برای هر ردیف حداکثر ۲۰ فایل انتخاب کنید.");
-    if (!editingExpense && items.length >= 500) return setError("هر گزارش حداکثر ۵۰۰ ردیف می‌تواند داشته باشد.");
+
     const files = attachments.map((entry) => {
       const url = entry.file && !entry.url ? URL.createObjectURL(entry.file) : entry.url;
       if (entry.file && !entry.url) previewUrlsRef.current.add(url);
       return { ...entry, url };
     });
-    const item = { ...form, budgetCode: entryMode === "return" ? "" : form.budgetCode, description: form.description.trim(), amount: rowAmount.toString(),
+    const item = { ...form, entryMode, budgetCode: entryMode === "return" ? "" : form.budgetCode, description: form.description.trim(), amount: form.amount ? rowAmount.toString() : "",
       currencyTypeId: form.currencyTypeId || null, currencyName: selectedCurrency ? currencyLabel(selectedCurrency) : "ریال",
-      currencyAmount: form.currencyTypeId ? foreignAmount(form.amount) : rowAmount.toString(),
+      currencyAmount: !form.amount ? "" : form.currencyTypeId ? foreignAmount(form.amount) : rowAmount.toString(),
       exchangeRate: form.currencyTypeId ? toEnglishDigits(form.exchangeRate).replace(/[^\d]/g, "") : "1",
       id: editingExpense?.id || crypto.randomUUID(), stage: editingExpense?.stage || "planning",
-      files, fileUrl: files[0].url, fileName: files[0].name };
+      files, fileUrl: files[0]?.url, fileName: files[0]?.name };
     setItems((current) => editingExpense ? current.map((entry) => entry.id === item.id ? item : entry) : [...current, item]);
     setForm(emptyForm());
     setAttachments([]);
@@ -1413,13 +1475,15 @@ function PettyCashExpenseTab({ onSubmitted, onDraftSaved, onDeleted, onChooseDra
     if (initialReport?.initialStage === "draft" && !reportItems.length) return "ابتدا حداقل یک ردیف را برای ارسال انتخاب کنید.";
     if (!projectId || !reportName.trim()) return "پروژه و نام گزارش را تکمیل کنید.";
     if (!items.length) return "حداقل یک ردیف هزینه به گزارش اضافه کنید.";
+    if (reportItems.length > 500) return "هر گزارش حداکثر ۵۰۰ ردیف می‌تواند داشته باشد.";
+    if (reportItems.some((item) => item.currencyTypeId && amount(item.exchangeRate) <= 0n)) return "نرخ تبدیل به ریال را وارد کنید.";
     const reportAmount = reportItems.reduce((sum, item) => sum + amount(item.amount), 0n);
     if ((!initialReport || initialReport.initialStage === "draft") && availableBalance !== null && availableBalance <= 0n) return "مانده‌ای برای ثبت هزینه وجود ندارد.";
     if ((!initialReport || initialReport.initialStage === "draft") && availableBalance !== null && reportAmount > availableBalance) return `مجموع هزینه‌ها نمی‌تواند از مانده تنخواه (${money(availableBalance)} ریال) بیشتر باشد.`;
-    if (editingExpense || form.description.trim() || form.budgetCode || form.amount || attachments.length) {
+    if (editingExpense || form.description.trim() || form.budgetCode || form.amount || form.currencyTypeId || form.exchangeRate || attachments.length) {
       return "ابتدا ردیف در حال ورود یا ویرایش را با دکمه افزودن ردیف ثبت کنید.";
     }
-    if (reportItems.some((item) => !item.expenseDate || !item.description.trim() || amount(item.amount) <= 0n || !expenseAttachments(item).length)) {
+    if (reportItems.some((item) => (item.entryMode === "expense" && !item.budgetCode) || !item.expenseDate || !item.description.trim() || amount(item.amount) <= 0n || !expenseAttachments(item).length)) {
       return "همه فیلدها و پیوست هر ردیف باید تکمیل باشند.";
     }
     return "";
@@ -1430,66 +1494,14 @@ function PettyCashExpenseTab({ onSubmitted, onDraftSaved, onDeleted, onChooseDra
     setError("");
     setConfirmOpen(true);
   };
-  const prepareReportItems = async () => {
-      const prepared = [];
-      for (const item of items) {
-        const files = [];
-        for (const attachment of expenseAttachments(item)) {
-          if (attachment.url && !attachment.url.startsWith("blob:")) {
-            files.push({ name: attachment.name, url: attachment.url });
-            continue;
-          }
-          const payload = new FormData();
-          payload.append("file", attachment.file);
-          const response = await fetch("/api/petty-cash-expenses/upload", {
-            method: "POST", credentials: "include", headers: { "x-user-id": String(user?.id || "") }, body: payload,
-          });
-          const data = await response.json().catch(() => ({}));
-          if (!response.ok || !data.file?.url) throw new Error(data.error || "بارگذاری پیوست انجام نشد.");
-          files.push(data.file);
-          // Keep each successful upload for retry if a later upload fails.
-          setItems((current) => current.map((entry) => entry.id === item.id ? { ...entry,
-            files: expenseAttachments(entry).map((file) => file === attachment ? { ...file, url: data.file.url } : file) } : entry));
-        }
-        prepared.push({ expenseDate: item.expenseDate, description: item.description, budgetCode: item.budgetCode,
-          amount: item.amount, currencyTypeId: item.currencyTypeId || null, currencyName: item.currencyName || "ریال", currencyAmount: item.currencyAmount || item.amount,
-          exchangeRate: item.exchangeRate || "1", files, fileName: files[0].name, fileUrl: files[0].url, stage: item.stage, id: item.id });
-      }
-    return prepared;
-  };
   const saveDraft = async () => {
-    if (saving) return;
-    if (!projectId) { setDraftConfirmOpen(false); return setError("ابتدا پروژه را انتخاب کنید."); }
+    if (saving || !sync) return;
     setDraftConfirmOpen(false); setSaving(true); onBusyChange(true); setError("");
     try {
-      const prepared = await prepareReportItems();
-      const draftAttachments = [];
-      for (const attachment of attachments) {
-        if (attachment.url && !attachment.url.startsWith("blob:")) {
-          draftAttachments.push({ name: attachment.name, url: attachment.url });
-          continue;
-        }
-        const payload = new FormData();
-        payload.append("file", attachment.file);
-        const response = await fetch("/api/petty-cash-expenses/upload", {
-          method: "POST", credentials: "include", headers: { "x-user-id": String(user?.id || "") }, body: payload,
-        });
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok || !data.file?.url) throw new Error(data.error || "بارگذاری پیوست انجام نشد.");
-        draftAttachments.push(data.file);
-      }
-      const draftPayload = { reportName: reportName.trim(), form, attachments: draftAttachments, manualEntryOpen, entryMode,
-        editingExpenseId: editingExpense?.id || null,
-        editingExpenseIndex: editingExpense ? items.findIndex((item) => item.id === editingExpense.id) : null };
-      const data = await api("/petty-cash-expenses", { method: "POST", body: JSON.stringify({
-        action: "save_expense_draft", reportId: savedDraftRef.current?.id,
-        expectedVersion: savedDraftRef.current?.version, projectId, reportName: reportName.trim(),
-        submissionKey: submissionKeyRef.current, items: prepared,
-        draftPayload,
-      }) });
-      savedDraftRef.current = { id: data.item.id, version: data.item.version };
+      if (!sync.latest && sync.status !== "saved") sync.update(fields);
+      const saved = await sync.flush();
       const savedReports = await fetchExpenseReports(user.id);
-      const savedReport = savedReports.find((report) => Number(report.id) === Number(data.item.id) && report.initialStage === "draft");
+      const savedReport = savedReports.find((report) => Number(report.id) === Number(saved.id) && report.initialStage === "draft");
       if (!savedReport) throw new Error("draft_not_visible");
       onDraftSaved(savedReport, savedReports);
     } catch (reason) {
@@ -1510,12 +1522,14 @@ function PettyCashExpenseTab({ onSubmitted, onDraftSaved, onDeleted, onChooseDra
     onBusyChange(true);
     setError("");
     try {
-      const prepared = await prepareReportItems();
+      const draft = await sync?.flush();
+      const prepared = await prepareExpenseItems(items, user.id);
       const data = await api("/petty-cash-expenses", { method: initialReport && initialReport.initialStage !== "draft" ? "PATCH" : "POST", body: JSON.stringify({
-        action: initialReport && initialReport.initialStage !== "draft" ? "resubmit_report" : "create_expense_report", reportId: initialReport?.id, draftReportId: initialReport?.initialStage === "draft" ? initialReport.id : undefined, expectedVersion: initialReport?.version,
-        projectId, reportName: reportName.trim(), submissionKey: submissionKeyRef.current, items: initialReport?.initialStage === "draft" ? prepared.map((item) => ({ ...item, selected: selectedIds.has(item.id) })) : prepared,
+        action: initialReport && initialReport.initialStage !== "draft" ? "resubmit_report" : "create_expense_report", reportId: initialReport?.id, draftReportId: draft?.id, expectedVersion: draft?.version ?? initialReport?.version,
+        projectId, reportName: reportName.trim(), submissionKey: submissionKeyRef.current, items: draft ? prepared.map((item) => ({ ...item, selected: initialReport?.initialStage !== "draft" || selectedIds.has(item.id) })) : prepared,
       }) });
       const project = projects.find((entry) => String(entry.id) === String(projectId));
+      if (sync) sync.status = "submitted";
       onSubmitted({ id: data.item.id, reportNumber: data.item.reportNumber || initialReport?.reportNumber,
         documentType: data.item.documentType || initialReport?.documentType, reportName: reportName.trim(), projectId, projectName: project?.name,
         projectCode: project?.code || initialReport?.projectCode, createdByName: user?.name, createdByUsername: user?.username,
@@ -1542,7 +1556,9 @@ function PettyCashExpenseTab({ onSubmitted, onDraftSaved, onDeleted, onChooseDra
     onBusyChange(true);
     setError("");
     try {
-      await api("/petty-cash-expenses", { method: "DELETE", body: JSON.stringify({ action: initialReport.initialStage === "draft" ? "delete_draft_report" : "delete_report", reportId: initialReport.id, expectedVersion: initialReport.version }) });
+      const draft = await sync?.flush();
+      await api("/petty-cash-expenses", { method: "DELETE", body: JSON.stringify({ action: initialReport.initialStage === "draft" ? "delete_draft_report" : "delete_report", reportId: initialReport.id, expectedVersion: draft?.version ?? initialReport.version }) });
+      if (sync) sync.status = "deleted";
       onDeleted();
     } catch (reason) {
       const messages = { workflow_changed: "گزارش تغییر کرده است؛ آن را دوباره باز کنید.", not_allowed: "حذف این گزارش در مرحله فعلی مجاز نیست.", internal_error: "حذف گزارش انجام نشد؛ دوباره تلاش کنید." };
@@ -1578,11 +1594,11 @@ function PettyCashExpenseTab({ onSubmitted, onDraftSaved, onDeleted, onChooseDra
   const canDelete = selectedItems.length > 0 && selectedItems.every((item) => !initialReport || initialReport.initialStage === "draft" || item.stage === "revision" || !Number.isInteger(Number(item.id)));
   const beginEdit = (item) => {
     setManualEntryOpen(true);
-    setEntryMode(item.budgetCode ? "expense" : "return");
+    setEntryMode(item.entryMode || (item.budgetCode ? "expense" : "return"));
     setEditingExpense(item);
     setSelectedIds(new Set([item.id]));
     setForm({ expenseDate: item.expenseDate, description: item.description, budgetCode: item.budgetCode,
-      amount: item.currencyTypeId ? decimalAmount(item.currencyAmount) : format3(item.amount),
+      amount: !item.amount && !item.currencyAmount ? "" : item.currencyTypeId ? decimalAmount(item.currencyAmount) : format3(item.amount),
       currencyTypeId: item.currencyTypeId ? String(item.currencyTypeId) : "", exchangeRate: item.currencyTypeId ? format3(item.exchangeRate) : "" });
     setAttachments(expenseAttachments(item));
     setMenuPosition(null);
@@ -1597,7 +1613,7 @@ function PettyCashExpenseTab({ onSubmitted, onDraftSaved, onDeleted, onChooseDra
     setError("");
   };
   const deleteSelected = () => {
-    if (canDelete && initialReport?.initialStage !== "draft" && selectedItems.length === items.length) return deleteReport();
+    if (initialReport && canDelete && initialReport?.initialStage !== "draft" && selectedItems.length === items.length) return deleteReport();
     if (!canDelete || !window.confirm(`آیا ${toFa(selectedItems.length)} ردیف انتخاب‌شده حذف شود؟`)) return;
     setItems((current) => current.filter((item) => !selectedIds.has(item.id)));
     if (editingExpense && selectedIds.has(editingExpense.id)) cancelEdit();
@@ -1606,11 +1622,19 @@ function PettyCashExpenseTab({ onSubmitted, onDraftSaved, onDeleted, onChooseDra
     setError("");
   };
   return <section className="rounded-2xl border border-neutral-200 bg-white p-3 sm:p-4">
+    {storageKey && <p role="status" className={`mb-2 text-xs ${["failed", "conflict", "offline"].includes(syncStatus) ? "text-amber-800" : "text-neutral-500"}`}>
+      {{ idle: "تغییرات به‌صورت خودکار روی سرور ذخیره می‌شوند.", pending: "در حال ذخیره روی سرور…",
+        saved: "روی سرور ذخیره شد. از بخش پیش‌نویس‌ها در دستگاه دیگر هم قابل دسترسی است.",
+        offline: "اینترنت قطع است. پس از اتصال، تغییرات به سرور ارسال می‌شوند.",
+        failed: "ذخیره روی سرور انجام نشد. تلاش مجدد به‌صورت خودکار انجام می‌شود.",
+        conflict: "این پیش‌نویس تغییر کرده یا حذف شده است. تغییرات شما روی سرور ذخیره نشد." }[syncStatus]}
+    </p>}
+    {storageFailed && <p role="alert" className="mb-2 text-sm text-red-700">نسخهٔ آفلاین در دسترس نیست. تا ذخیره روی سرور فرم را باز نگه دارید.</p>}
     <fieldset disabled={saving} className="min-w-0">
     <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
       <div className="flex max-w-full flex-wrap items-end gap-3">
         <Field label="پروژه" required>
-          <select required disabled={items.length > 0} value={projectId} onChange={(event) => selectProject(event.target.value)} className={`${inputClass} min-w-64`}>
+          <select required disabled={Boolean(initialReport && initialReport.initialStage !== "draft" && items.length)} value={projectId} onChange={(event) => selectProject(event.target.value)} className={`${inputClass} min-w-64`}>
             <option value="">انتخاب کنید</option>
             {projects.map((project) => <option key={project.id} value={project.id}>{english(project.code)} - {project.name}</option>)}
           </select>
@@ -1739,7 +1763,7 @@ function PettyCashExpenseTab({ onSubmitted, onDraftSaved, onDeleted, onChooseDra
               <td className="px-3">{toFa(startIndex + index + 1)}</td>
               <td className="px-3">{toFa(item.expenseDate)}</td>
               <td className="truncate px-3 text-right" title={item.description}>{item.description}</td>
-              <td className="px-3" title={item.budgetCode ? fullBudgetCode(item.budgetCode, selectedProjectCode) : "عودت"}>{item.budgetCode ? toFa(fullBudgetCode(item.budgetCode, selectedProjectCode) || "—") : "عودت"}</td>
+              <td className="px-3" title={item.budgetCode ? fullBudgetCode(item.budgetCode, selectedProjectCode) : item.entryMode === "expense" ? "—" : "عودت"}>{item.budgetCode ? toFa(fullBudgetCode(item.budgetCode, selectedProjectCode) || "—") : item.entryMode === "expense" ? "—" : "عودت"}</td>
               <td className="px-3 tabular-nums"><span className="block">{expenseAmountLabel(item)}</span>{item.currencyTypeId && <span className="block text-[11px] text-neutral-500">{money(item.amount)} ریال</span>}</td>
               <td className="px-3"><ExpenseAttachmentLink item={item} onEdit={!initialReport || initialReport.canEdit || initialReport.initialStage === "draft" || item.stage === "revision" ? () => beginEdit(item) : null} /></td>
                {initialReport && <td className="px-2"><span className={`inline-flex rounded-full px-2 py-1 text-xs font-semibold ${item.stage === "draft" ? "bg-orange-50 text-orange-700" : item.stage === "revision" ? "bg-amber-50 text-amber-800" : item.stage === "completed" ? "bg-emerald-50 text-emerald-700" : "bg-neutral-100 text-neutral-600"}`}>{item.stage === "draft" ? "درحال تکمیل" : item.stage === "revision" ? "درخواست اصلاح" : item.stage === "rejected" ? "رد شده" : item.stage === "completed" ? "تأیید شده" : "در حال بررسی"}</span></td>}
@@ -1757,7 +1781,7 @@ function PettyCashExpenseTab({ onSubmitted, onDraftSaved, onDeleted, onChooseDra
       {initialReport?.canDelete && <button type="button" onClick={deleteReport} disabled={saving}
         className="h-11 rounded-xl border border-red-200 bg-red-50 px-4 text-sm font-semibold text-red-700 transition hover:bg-red-100 disabled:opacity-50">حذف کامل گزارش</button>}
       <div className="flex items-center gap-3">
-        {(!initialReport || initialReport.initialStage === "draft") && <button type="button" onClick={() => { if (!projectId) return setError("ابتدا پروژه را انتخاب کنید."); setError(""); setDraftConfirmOpen(true); }} disabled={saving}
+        {(!initialReport || initialReport.initialStage === "draft") && <button type="button" onClick={() => { setError(""); setDraftConfirmOpen(true); }} disabled={saving}
           title="ذخیره پیش‌نویس" aria-label="ذخیره پیش‌نویس" className="grid h-12 w-12 place-items-center rounded-xl bg-[#f48120] transition hover:bg-[#db6f11] disabled:opacity-50">
           <img src="/images/icons/pishnevis.svg" alt="" className="h-6 w-6" />
         </button>}
