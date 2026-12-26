@@ -1601,6 +1601,7 @@ export default function PaymentRequestPage() {
     {selected && (selected.beneficiaryOnly ? <BeneficiaryPreview
       item={selected} projects={projects} currencyTypes={currencyTypes} onClose={() => setSelected(null)}
     /> : <PaymentPreview
+      key={selected.id}
       item={selected}
       projects={projects}
       letters={letters}
@@ -2469,6 +2470,8 @@ export function PaymentPreview({ item, projects, letters, supplyRequests, curren
   const [budgetName, setBudgetName] = useState("");
   const [budgetLoading, setBudgetLoading] = useState(false);
   const [choice, setChoice] = useState("");
+  const [approvalNote, setApprovalNote] = useState("");
+  const decisionNote = choice === "approve" ? approvalNote : actionNote;
   const [urgentCash, setUrgentCash] = useState(false);
   const [cashPayAmount, setCashPayAmount] = useState("");
   const [cashPayCurrencyId, setCashPayCurrencyId] = useState(item.currencyTypeId || "");
@@ -2761,7 +2764,7 @@ export function PaymentPreview({ item, projects, letters, supplyRequests, curren
       stepKey: currentStepRoleKey,
       stepIndex: currentStepIndex,
       choice,
-      note: actionNote,
+      note: decisionNote?.trim(),
       urgentCash,
       cashPayAmount,
       cashPayCurrency: currencyNameOf(cashPayCurrencyId, currencyTypes),
@@ -3273,8 +3276,8 @@ export function PaymentPreview({ item, projects, letters, supplyRequests, curren
                 stepIndex={currentStepIndex}
                 choice={choice}
                 setChoice={setChoice}
-                actionNote={actionNote}
-                setActionNote={setActionNote}
+                actionNote={decisionNote}
+                setActionNote={choice === "approve" ? setApprovalNote : setActionNote}
                 actionBusy={actionBusy}
                 hasEnoughLiquidity={hasEnoughLiquidity}
                 urgentCash={urgentCash}
@@ -3452,13 +3455,25 @@ function WorkflowPanel({
     </PreviewSection>;
   }
 
+  const approvalFields = <>
+    <NextRecipientSelect recipients={nextRecipients} loading={nextRecipientsLoading} value={targetAssigneeUserId} onChange={setTargetAssigneeUserId} disabled={choice !== "approve" || actionBusy} compact />
+    <textarea
+      aria-label="توضیحات تأیید"
+      placeholder="توضیحات تأیید (اختیاری)"
+      value={actionNote}
+      onChange={(event) => setActionNote(event.target.value)}
+      disabled={actionBusy}
+      className={`${inputClass} mt-2 min-h-20 py-2 text-xs`}
+    />
+  </>;
+
   if (stepKey === "project_manager") {
     return <PreviewSection title="نتیجه بررسی">
       <div className="space-y-3 py-4">
         <label className="inline-flex items-center gap-2 text-sm"><input type="checkbox" checked={urgentCash} onChange={(event) => setUrgentCash(event.target.checked)} className="h-4 w-4 accent-black dark:accent-white" />پرداخت فوری و نقدی</label>
         <div className="grid gap-3 md:grid-cols-3">
           <ActionOption kind="approve" checked={choice === "approve"} disabled={!hasEnoughLiquidity} onClick={() => setChoice("approve")} label="تایید درخواست">
-            <NextRecipientSelect recipients={nextRecipients} loading={nextRecipientsLoading} value={targetAssigneeUserId} onChange={setTargetAssigneeUserId} disabled={choice !== "approve" || actionBusy} compact />
+            {approvalFields}
           </ActionOption>
           <ActionOption kind="return" checked={choice === "return"} onClick={() => setChoice("return")} label="برگشت درخواست"><textarea value={actionNote} onChange={(event) => setActionNote(event.target.value)} className={`${inputClass} mt-2 min-h-20 py-2 text-xs`} placeholder="توضیح..." /></ActionOption>
           <ActionOption kind="reject" checked={choice === "reject"} onClick={() => setChoice("reject")} label="رد درخواست"><textarea value={actionNote} onChange={(event) => setActionNote(event.target.value)} className={`${inputClass} mt-2 min-h-20 py-2 text-xs`} placeholder="توضیح..." /></ActionOption>
@@ -3473,7 +3488,7 @@ function WorkflowPanel({
       <div className="space-y-3 py-4">
         <div className="grid gap-3 md:grid-cols-3">
           <ActionOption kind="approve" checked={choice === "approve"} onClick={() => setChoice("approve")} label="تایید درخواست پرداخت">
-            <NextRecipientSelect recipients={nextRecipients} loading={nextRecipientsLoading} value={targetAssigneeUserId} onChange={setTargetAssigneeUserId} disabled={choice !== "approve" || actionBusy} compact />
+            {approvalFields}
           </ActionOption>
           <ActionOption kind="return" checked={choice === "return"} onClick={() => setChoice("return")} label="برگشت درخواست پرداخت">
             <input value={actionNote} onClick={(event) => event.stopPropagation()} onChange={(event) => setActionNote(event.target.value)} disabled={choice !== "return" || actionBusy} className={`${inputClass} mt-2 h-9 text-center text-xs`} placeholder="دلیل برگشت را وارد کنید..." />
@@ -3490,7 +3505,7 @@ function WorkflowPanel({
     <div className="space-y-3 py-4">
       <div className="grid gap-3 md:grid-cols-2">
         <ActionOption kind="approve" checked={choice === "approve"} onClick={() => setChoice("approve")} label={stepKey === "management" ? "تایید درخواست پرداخت" : "تایید درخواست"}>
-          <NextRecipientSelect recipients={nextRecipients} loading={nextRecipientsLoading} value={targetAssigneeUserId} onChange={setTargetAssigneeUserId} disabled={choice !== "approve" || actionBusy} compact />
+          {approvalFields}
         </ActionOption>
         <ActionOption kind="return" checked={choice === "return"} onClick={() => setChoice("return")} label="برگشت درخواست پرداخت"><textarea value={actionNote} onChange={(event) => setActionNote(event.target.value)} className={`${inputClass} mt-2 min-h-20 py-2 text-xs`} placeholder="توضیح..." /></ActionOption>
       </div>
