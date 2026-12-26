@@ -98,12 +98,15 @@ export default function LetterComments({ api, letterId, target, userId }) {
   }
 
   async function removeComment(id) {
-    if (busy || !window.confirm("این نظر حذف شود؟")) return;
+    const message = parents.has(id) ? "این نظر حذف شود؟ پاسخ‌های مستقیم به صورت نظر مستقل باقی می‌مانند." : "این نظر حذف شود؟";
+    if (busy || !window.confirm(message)) return;
     setDeleting(id);
     setError("");
     try {
       await api(path, { method: "DELETE", body: JSON.stringify({ id }) });
-      setData(prev => ({ ...prev, items: prev.items.filter(item => item.id !== id) }));
+      setData(prev => ({ ...prev, items: prev.items
+        .filter(item => item.id !== id)
+        .map(item => item.parentId === id ? { ...item, parentId: null } : item) }));
       if (reply?.id === id) setReply(null);
       setFocusId(null);
     } catch (e) {
@@ -196,7 +199,7 @@ export default function LetterComments({ api, letterId, target, userId }) {
                 onClick={() => { setReply(item); input.current.focus(); input.current.scrollIntoView({ block: "center" }); }}>
                 <Reply size={14}/> پاسخ
               </button>
-              {item.authorId === Number(userId) && !parents.has(item.id) && (
+              {(data.canDeleteAny || (item.authorId === Number(userId) && !parents.has(item.id))) && (
                 <button type="button" disabled={busy} onClick={() => removeComment(item.id)}
                   className="flex items-center gap-1 text-red-600 dark:text-red-400">
                   <Trash2 size={14}/> {deleting === item.id ? "در حال حذف…" : "حذف"}
