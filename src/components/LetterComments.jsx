@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { AtSign, MessageSquare, Reply, X } from "lucide-react";
+import { AtSign, MessageSquare, Reply, Trash2, X } from "lucide-react";
 import { useNotificationView } from "../hooks/useNotifications.js";
 
 const normalize = text => text.toLowerCase().replace(/[يى]/g, "ی").replace(/ك/g, "ک")
@@ -19,6 +19,8 @@ export default function LetterComments({ api, letterId, target, userId }) {
   const [query, setQuery] = useState(null);
   const [index, setIndex] = useState(0);
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(null);
+  const busy = saving || deleting !== null;
   const [focusId, setFocusId] = useState(target);
 
   useEffect(() => {
@@ -77,7 +79,7 @@ export default function LetterComments({ api, letterId, target, userId }) {
     }
   }
   async function submit() {
-    if (!body.trim() || saving) return;
+    if (!body.trim() || busy) return;
     setSaving(true);
     setError("");
     setQuery(null);
@@ -95,6 +97,26 @@ export default function LetterComments({ api, letterId, target, userId }) {
     } finally { setSaving(false); }
   }
 
+  async function removeComment(id) {
+    if (busy || !window.confirm("این نظر حذف شود؟")) return;
+    setDeleting(id);
+    setError("");
+    try {
+      await api(path, { method: "DELETE", body: JSON.stringify({ id }) });
+      setData(prev => ({ ...prev, items: prev.items.filter(item => item.id !== id) }));
+      if (reply?.id === id) setReply(null);
+      setFocusId(null);
+    } catch (e) {
+      if (e.message === "has_replies" || e.message === "not_found") {
+        setRetry(n => n + 1);
+        window.alert(e.message === "has_replies" ? "این نظر پاسخ گرفته و قابل حذف نیست." : "این نظر دیگر در دسترس نیست.");
+      } else {
+        window.alert("حذف نظر انجام نشد. دوباره تلاش کنید.");
+      }
+    } finally { setDeleting(null); }
+  }
+
+  const parents = new Set(items.map(item => item.parentId));
   const byId = new Map(items.map(item => [item.id, item]));
   const threads = new Map();
   const roots = new Map();
@@ -115,7 +137,7 @@ export default function LetterComments({ api, letterId, target, userId }) {
       {!data && !error && "در حال دریافت نظرات…"}
       {data && <>
         {target && !selected && <p>نظر مورد نظر در دسترس نیست.</p>}
-        <fieldset disabled={saving} className="min-w-0 space-y-2">
+        <fieldset disabled={busy} className="min-w-0 space-y-2">
           {reply && <div className="flex items-center gap-2 border-r-2 border-sky-500 pr-2 text-xs">
             <span className="truncate">پاسخ به {author(reply)} · {reply.body}</span>
             <button type="button" aria-label="لغو پاسخ" onClick={() => setReply(null)}><X size={16}/></button>
@@ -169,10 +191,18 @@ export default function LetterComments({ api, letterId, target, userId }) {
             </button>}
             {item.mentions.map(t => <span className="ml-1 inline-block rounded-lg bg-sky-500/15 px-2 py-1 text-xs" key={t.id}>@{t.name}</span>)}
             <p className="whitespace-pre-wrap break-words leading-7">{item.body}</p>
-            <button type="button" disabled={saving} className="flex items-center gap-1 text-xs font-bold text-sky-700 dark:text-sky-300"
-              onClick={() => { setReply(item); input.current.focus(); input.current.scrollIntoView({ block: "center" }); }}>
-              <Reply size={14}/> پاسخ
-            </button>
+            <div className="flex items-center gap-4 text-xs font-bold">
+              <button type="button" disabled={busy} className="flex items-center gap-1 text-sky-700 dark:text-sky-300"
+                onClick={() => { setReply(item); input.current.focus(); input.current.scrollIntoView({ block: "center" }); }}>
+                <Reply size={14}/> پاسخ
+              </button>
+              {item.authorId === Number(userId) && !parents.has(item.id) && (
+                <button type="button" disabled={busy} onClick={() => removeComment(item.id)}
+                  className="flex items-center gap-1 text-red-600 dark:text-red-400">
+                  <Trash2 size={14}/> {deleting === item.id ? "در حال حذف…" : "حذف"}
+                </button>
+              )}
+            </div>
           </article>;
         })}
       </>}
