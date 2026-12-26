@@ -6667,7 +6667,7 @@ const rowBg = normalRowBg;
             <div className="absolute inset-0 p-3 md:p-6 flex items-center justify-center">
               <div
                 className={
-                  "w-[min(1500px,calc(100vw-20px))] h-[min(82vh,820px)] rounded-2xl border shadow-2xl overflow-hidden " +
+                  "w-[min(1500px,calc(100vw-20px))] h-[min(92dvh,100%)] rounded-2xl border shadow-2xl overflow-hidden " +
                   (theme === "dark" ? "border-white/10 bg-neutral-900 text-white" : "border-black/10 bg-white text-neutral-900")
                 }
                 onClick={(e) => e.stopPropagation()}
@@ -6723,14 +6723,17 @@ const rowBg = normalRowBg;
   value={viewLetter ? categoryLabel(categoryOf(viewLetter)) : ""}
 />
 
-                            <InfoRow
-                              label="از"
-                              value={viewLetter ? String(viewLetter?.from_name ?? viewLetter?.fromName ?? viewLetter?.from ?? "") : ""}
-                            />
-                            <InfoRow
-                              label="به"
-                              value={viewLetter ? String(viewLetter?.to_name ?? viewLetter?.toName ?? viewLetter?.to ?? "") : ""}
-                            />
+                            <dl dir="rtl" className="grid grid-cols-2 gap-3 py-2">
+                              {[
+                                ["از", viewLetter?.from_name ?? viewLetter?.fromName ?? viewLetter?.from],
+                                ["به", viewLetter?.to_name ?? viewLetter?.toName ?? viewLetter?.to],
+                              ].map(([label, name]) => (
+                                <div key={label} className="flex min-w-0 items-baseline gap-2">
+                                  <dt className="shrink-0 text-xs font-semibold text-neutral-600 dark:text-white/70">{label}</dt>
+                                  <dd className="min-w-0 text-sm [overflow-wrap:anywhere]">{toFaDigits(String(name || "—"))}</dd>
+                                </div>
+                              ))}
+                            </dl>
                             <InfoRow
                               label="شرکت/سازمان"
                               value={viewLetter ? String(viewLetter?.org_name ?? viewLetter?.orgName ?? viewLetter?.org ?? viewLetter?.organization ?? viewLetter?.company ?? "") : ""}
