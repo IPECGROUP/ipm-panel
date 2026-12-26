@@ -3,6 +3,8 @@ import { confirmationButtonClass, confirmationIconClass } from "../components/ui
 // src/pages/LettersPage.jsx
 import React, { useEffect, useMemo, useRef, useState, useLayoutEffect } from "react";
 import { Plus } from "lucide-react";
+import { useLocation } from "react-router-dom";
+import LetterComments from "../components/LetterComments.jsx";
 import { createPortal } from "react-dom";
 import Card from "../components/ui/Card.jsx";
 import { useAuth } from "../components/AuthProvider";
@@ -1890,8 +1892,16 @@ const formSelectedTagIds =
   const [viewAttIdx, setViewAttIdx] = useState(0);
 
   
-  const closeView = () => setViewOpen(false);
-  const openView = async (l) => {
+  const location = useLocation();
+  const viewRequest = useRef(0);
+  const [commentTarget, setCommentTarget] = useState(null);
+  const closeView = () => {
+    viewRequest.current++;
+    setViewOpen(false);
+  };
+  const openView = async (l, target = null) => {
+    const request = ++viewRequest.current;
+    setCommentTarget(target);
     setViewLetter(l || null);
     setViewAttIdx(0);
     setViewOpen(true);
@@ -1901,6 +1911,7 @@ const formSelectedTagIds =
 
     try {
       const r = await api(`/letters/${encodeURIComponent(id)}`);
+      if (request !== viewRequest.current) return;
       const fresh = r?.item || r;
       if (fresh) {
         const localAttachments = attachmentsOf(l);
@@ -1915,9 +1926,21 @@ const formSelectedTagIds =
         setViewAttIdx(0);
       }
     } catch {
-      // keep optimistic local item if server fetch fails
+      if (target && request === viewRequest.current) {
+        closeView();
+        alert("نامه در دسترس نیست یا اجازهٔ مشاهدهٔ آن را ندارید.");
+      }
     }
   };
+
+  useEffect(() => {
+    const query = new URLSearchParams(location.search);
+    const id = query.get("letter");
+    const comment = query.get("comment");
+    if (user?.id && /^[1-9]\d*$/.test(id) && /^[1-9]\d*$/.test(comment)) {
+      openView({ id: Number(id) }, Number(comment));
+    }
+  }, [location.key, location.search, user?.id]);
 
   useEffect(() => {
     if (!viewOpen) return;
@@ -3526,9 +3549,7 @@ useEffect(() => {
         const letter = filteredLetters[idx];
         if (!letter) return;
         setKbdAbsIdx(idx);
-        setViewLetter(letter || null);
-        setViewAttIdx(0);
-        setViewOpen(true);
+        openView(letter);
         return;
       }
 
@@ -6815,6 +6836,11 @@ const rowBg = normalRowBg;
 
                           </div>
                         </div>
+
+                        {viewLetter && <LetterComments
+                          key={letterIdOf(viewLetter) + ":" + location.key}
+                          letterId={letterIdOf(viewLetter)} api={api} target={commentTarget} userId={user?.id}
+                        />}
 
                         {viewAttachments.length > 1 && (
                           <div className="mt-3">

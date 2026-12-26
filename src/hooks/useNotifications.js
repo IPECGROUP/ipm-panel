@@ -138,7 +138,7 @@ export function useNotifications(userId) {
 export function useNotificationView(entityType, record) {
   const items = useContext(NotificationContext);
   const id = entityType === "tenkhah" ? record?.sourceId ?? record?.id : record?.id;
-  const version = entityType === "petty_cash_report"
+  const version = entityType === "letter_comment" ? record?.version : entityType === "petty_cash_report"
     ? record?.notificationVersion ?? record?.version : record?.updatedAt;
   const match = items.find(i => i.entityType === entityType && String(i.entityId) === String(id)
     && i.version === String(version));
