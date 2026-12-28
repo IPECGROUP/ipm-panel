@@ -88,10 +88,13 @@ function SupplyActionsRedirect() {
 }
 
 export default function App() {
+  const { loading, user } = useAuth();
+  if (loading) return null;
+
   return (
     <Routes>
       {/* صفحه لاگین خارج از شِل */}
-      <Route path="/login" element={<LoginPage />} />
+      <Route path="/login" element={user ? <Navigate to="/" replace /> : <LoginPage />} />
       <Route path="/login-test" element={<ModernLogin testMode />} />
 
       {/* بقیهٔ اپ داخل شِل + محافظ لاگین */}

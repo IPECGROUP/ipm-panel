@@ -159,9 +159,9 @@ export function AuthProvider({ children }) {
       try {
         localStorage.removeItem("user");
       } catch {}
-      // The server independently enforces this expiry; this also records a
-      // normal logout if the cookie is still present at the exact deadline.
-      api("/auth/logout", { method: "POST" }).catch(() => {});
+      // Another tab may have replaced the cookie since this timer was set.
+      // Let the server check the current session instead of logging it out.
+      reloadMe();
     };
 
     const timer = window.setTimeout(expireSession, Math.max(0, expiresAt - Date.now()));
