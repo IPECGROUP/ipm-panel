@@ -2779,7 +2779,6 @@ export default function ContractInformation() {
       if (!String(form.documentType === "sub" ? form.subContractNo || "" : form.contractNo || "").trim()) missing.push("شماره قرارداد");
       if (!String(form.general?.contractSubject || "").trim()) missing.push("موضوع");
       if (!normalizeIdList(form.relatedLetterIds?.length ? form.relatedLetterIds : form.relatedLetterId ? [form.relatedLetterId] : []).length) missing.push("اسناد مرتبط");
-      if (form.documentType !== "sub" && !String(form.general?.mainEmployer || "").trim()) missing.push("کارفرمای اصلی");
       if (form.documentType !== "sub" && !String(form.general?.employerAssignor || "").trim()) missing.push("واگذارنده / کارفرما");
       if (form.documentType === "sub" && !String(form.general?.executor || "").trim()) missing.push("مجری قرارداد");
       if (missing.length) {
@@ -4282,7 +4281,7 @@ export default function ContractInformation() {
                       <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-[minmax(115px,0.75fr)_minmax(135px,0.9fr)_minmax(150px,1fr)_max-content]">
                         {form.documentType !== "sub" ? (
                           <div className="min-w-0">
-                            <div className={labelCls}>کارفرمای اصلی *</div>
+                            <div className={labelCls}>کارفرمای اصلی</div>
                             <input
                               value={form.general?.mainEmployer || ""}
                               onChange={(e) => setGeneralField("mainEmployer", e.target.value)}

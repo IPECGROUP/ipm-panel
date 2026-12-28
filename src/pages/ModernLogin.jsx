@@ -103,7 +103,7 @@ export default function ModernLogin({ testMode = false }) {
             <div className="modern-login__captcha">
               <CaptchaWidget ref={captchaRef} onToken={setCaptchaToken} />
             </div>
-            {!testMode && <label className="modern-login__remember"><input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} /> <span>مرا در این مرورگر ۱۴ روز به خاطر بسپار</span></label>}
+            {!testMode && <label className="modern-login__remember"><input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} /> <span>مرا به خاطر بسپار</span></label>}
             {success && <p className="modern-login__success" role="status">{"\u0648\u0631\u0648\u062f \u062a\u0633\u062a\u06cc \u0645\u0648\u0641\u0642 \u0628\u0648\u062f."}</p>}
 
             {error && <p className="modern-login__error" role="alert">{error}</p>}
