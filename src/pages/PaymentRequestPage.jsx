@@ -732,21 +732,33 @@ export default function PaymentRequestPage() {
   }, [api]);
   useEffect(() => {
     if (!supplyPickerOpen) return undefined;
+    let cancelled = false;
     const timer = setTimeout(async () => {
       setSupplyPickerLoading(true);
       try {
-        const params = new URLSearchParams({ owner: "me", page: String(supplyPickerPage), pageSize: "50" });
+        const params = new URLSearchParams({ workflowView: "1", pageSize: "500" });
         if (supplyPickerQuery.trim()) params.set("search", supplyPickerQuery.trim());
-        const data = await api(`/supply-requests?${params}`);
-        const rows = Array.isArray(data?.items) ? data.items : [];
-        setSupplyRequests((previous) => supplyPickerPage === 1 ? rows : [...previous, ...rows.filter((row) => !previous.some((old) => String(old.id) === String(row.id)))]);
-        setSupplyPickerHasMore(Boolean(data?.pagination?.hasMore));
+        const rows = [];
+        let page = 1;
+        let hasMore = true;
+        while (hasMore && !cancelled) {
+          params.set("page", String(page++));
+          const data = await api(`/supply-requests?${params}`);
+          rows.push(...(Array.isArray(data?.items) ? data.items : []));
+          hasMore = Boolean(data?.pagination?.hasMore);
+        }
+        if (!cancelled) {
+          setSupplyRequests(rows);
+          setSupplyPickerHasMore(false);
+        }
       } catch {
-        setSupplyRequests([]);
-        setSupplyPickerHasMore(false);
-      } finally { setSupplyPickerLoading(false); }
+        if (!cancelled) {
+          setSupplyRequests([]);
+          setSupplyPickerHasMore(false);
+        }
+      } finally { if (!cancelled) setSupplyPickerLoading(false); }
     }, supplyPickerQuery ? 250 : 0);
-    return () => clearTimeout(timer);
+    return () => { cancelled = true; clearTimeout(timer); };
   }, [api, supplyPickerOpen, supplyPickerPage, supplyPickerQuery]);
   useEffect(() => {
     if (!letterPickerOpen || letters.length || lettersLoading) return;
