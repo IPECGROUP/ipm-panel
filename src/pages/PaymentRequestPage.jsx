@@ -8,10 +8,9 @@ import { CalendarDays, ExternalLink, FileText, Plus, UserRound } from "lucide-re
 import { useSearchParams } from "react-router-dom";
 import { Card } from "../components/ui/Card";
 import { useAuth } from "../components/AuthProvider";
-import { canOpenPage } from "../utils/pageAccess";
 import { todayJalaliYmd } from "../utils/date";
 import { toEnglishDigits } from "../utils/format";
-import { useFeatureVisibility } from "../hooks/useFeatureAccess.js";
+import { useFeatureAccess, useFeatureVisibility } from "../hooks/useFeatureAccess.js";
 import TenkhahPage from "./TenkhahPage.jsx";
 import DocumentPreviewModal from "../components/DocumentPreviewModal.jsx";
 import BudgetTreePickerModal from "../components/BudgetTreePickerModal.jsx";
@@ -552,7 +551,10 @@ export default function PaymentRequestPage() {
   useNotificationView("payment_request", selected);
   useNotificationView("tenkhah", selectedTenkhah);
   const [filterQuery, setFilterQuery] = useState("");
-  const canViewAllRequests = canOpenPage(user, "/finance/financial-management-dashboard");
+  const { can } = useFeatureAccess("درخواست پرداخت");
+  const canViewAllRequests = can("همه درخواست‌ها");
+  const showAllRequests = canViewAllRequests && searchParams.get("allRequests") === "1";
+  const listVersion = useRef(0);
   const [filterQuick, setFilterQuick] = useState("");
   const [filterOwnership, setFilterOwnership] = useState("");
   const [filterStatus, setFilterStatus] = useState("");
@@ -610,22 +612,29 @@ export default function PaymentRequestPage() {
   }, [user?.id]);
 
   const loadItems = useCallback(async () => {
+    const version = ++listVersion.current;
     setLoading(true);
     try {
       const [paymentData, tenkhahData] = await Promise.all([
-        api("/requests?workflowView=1"),
+        api(showAllRequests ? "/requests?allRequests=1" : "/requests?workflowView=1"),
         api("/tenkhah?workflowView=1").catch(() => ({ items: [] })),
       ]);
+      if (version !== listVersion.current) return false;
       setItems(Array.isArray(paymentData.items) ? paymentData.items : []);
       setTenkhahItems(Array.isArray(tenkhahData.items) ? tenkhahData.items : []);
-    } catch { setError("دریافت درخواست‌ها انجام نشد."); return false; }
-    finally { setLoading(false); }
-  }, [api]);
+    } catch {
+      if (version === listVersion.current) setError("دریافت درخواست‌ها انجام نشد.");
+      return false;
+    } finally {
+      if (version === listVersion.current) setLoading(false);
+    }
+  }, [api, showAllRequests]);
 
   const focusKey = requestedNotificationTarget + ":" + requestedRequestId;
   const [loadedFocus, setLoadedFocus] = useState("");
   useEffect(() => {
     let active = true;
+    setItems([]);
     loadItems().then(ok => { if (active && ok !== false) setLoadedFocus(focusKey); });
     return () => { active = false; };
   }, [loadItems, focusKey]);
@@ -1539,7 +1548,12 @@ export default function PaymentRequestPage() {
           onClose={() => setBudgetPickerOpen(false)}
         />}
 
-        {!showForm && <RequestFilterBar canViewAllRequests={canViewAllRequests} onShowAllRequests={() => { setFilterQuery(""); setFilterQuick(""); setFilterOwnership(""); setFilterStatus(""); setFilterUnread(false); setFilterFromDate(""); setFilterToDate(""); setFilterTagIds([]); setSelectedIds(new Set()); }} query={filterQuery} setQuery={setFilterQuery} quick={filterQuick} setQuick={setFilterQuick} ownership={filterOwnership} setOwnership={setFilterOwnership} status={filterStatus} setStatus={setFilterStatus} unread={filterUnread} setUnread={setFilterUnread} fromDate={filterFromDate} setFromDate={setFilterFromDate} toDate={filterToDate} setToDate={setFilterToDate} onExportExcel={exportFilteredExcel} exportingExcel={exportingExcel} exportDisabled={!sortedItems.length} tags={tags} pinnedTagIds={pinnedFilterTagIds} setPinnedTagIds={setPinnedFilterTagIds} activeTagIds={filterTagIds} setActiveTagIds={setFilterTagIds} tagPickOpen={tagPickOpen} setTagPickOpen={setTagPickOpen} tagPickSearch={tagPickSearch} setTagPickSearch={setTagPickSearch} />}
+        {!showForm && <RequestFilterBar canViewAllRequests={canViewAllRequests} showAllRequests={showAllRequests} onShowAllRequests={() => {
+          const params = new URLSearchParams(searchParams);
+          if (showAllRequests) params.delete("allRequests");
+          else params.set("allRequests", "1");
+          setSearchParams(params, { replace: true });
+          setFilterQuery(""); setFilterQuick(""); setFilterOwnership(""); setFilterStatus(""); setFilterUnread(false); setFilterFromDate(""); setFilterToDate(""); setFilterTagIds([]); setSelectedIds(new Set()); }} query={filterQuery} setQuery={setFilterQuery} quick={filterQuick} setQuick={setFilterQuick} ownership={filterOwnership} setOwnership={setFilterOwnership} status={filterStatus} setStatus={setFilterStatus} unread={filterUnread} setUnread={setFilterUnread} fromDate={filterFromDate} setFromDate={setFilterFromDate} toDate={filterToDate} setToDate={setFilterToDate} onExportExcel={exportFilteredExcel} exportingExcel={exportingExcel} exportDisabled={!sortedItems.length} tags={tags} pinnedTagIds={pinnedFilterTagIds} setPinnedTagIds={setPinnedFilterTagIds} activeTagIds={filterTagIds} setActiveTagIds={setFilterTagIds} tagPickOpen={tagPickOpen} setTagPickOpen={setTagPickOpen} tagPickSearch={tagPickSearch} setTagPickSearch={setTagPickSearch} />}
 
         <div className="overflow-hidden rounded-2xl border border-black/10 bg-white text-black dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-100">
           <div className="relative flex min-h-12 items-center justify-between gap-3 border-b border-black/10 bg-neutral-50 px-3 py-2 dark:border-white/10 dark:bg-white/[0.04] lg:hidden">
@@ -1634,7 +1648,7 @@ export default function PaymentRequestPage() {
         setSelected(null);
         if (requestedRequestId) {
           openedRequestRef.current = "";
-          setSearchParams({}, { replace: true });
+          setSearchParams(showAllRequests ? { allRequests: "1" } : {}, { replace: true });
         }
       }}
     />)}
@@ -1642,7 +1656,7 @@ export default function PaymentRequestPage() {
       setSelectedTenkhah(null);
       if (requestedRequestId) {
         openedRequestRef.current = "";
-        setSearchParams({}, { replace: true });
+        setSearchParams(showAllRequests ? { allRequests: "1" } : {}, { replace: true });
       }
     }} />}
     {submitNotice && <RegistrationNotice info={submitNotice} onClose={() => setSubmitNotice(null)} />}
@@ -1770,7 +1784,7 @@ function filterRequestRows(rows, { query, quick, tagIds, ownership, status, from
   });
 }
 
-function RequestFilterBar({ canViewAllRequests, onShowAllRequests, query, setQuery, quick, setQuick, ownership, setOwnership, status, setStatus, unread, setUnread, fromDate, setFromDate, toDate, setToDate, onExportExcel, exportingExcel, exportDisabled, tags, pinnedTagIds, setPinnedTagIds, activeTagIds, setActiveTagIds, tagPickOpen, setTagPickOpen, tagPickSearch, setTagPickSearch }) {
+function RequestFilterBar({ canViewAllRequests, showAllRequests, onShowAllRequests, query, setQuery, quick, setQuick, ownership, setOwnership, status, setStatus, unread, setUnread, fromDate, setFromDate, toDate, setToDate, onExportExcel, exportingExcel, exportDisabled, tags, pinnedTagIds, setPinnedTagIds, activeTagIds, setActiveTagIds, tagPickOpen, setTagPickOpen, tagPickSearch, setTagPickSearch }) {
   const active = new Set((activeTagIds || []).map(String));
   const tagMap = new Map((Array.isArray(tags) ? tags : []).map((tag) => [String(tag?.id ?? ""), tag]));
   const visibleTags = (Array.isArray(pinnedTagIds) ? pinnedTagIds : []).map((id) => tagMap.get(String(id))).filter(Boolean);
@@ -1808,7 +1822,7 @@ function RequestFilterBar({ canViewAllRequests, onShowAllRequests, query, setQue
     <div>
       <div className="mb-1 text-xs font-medium text-neutral-600 dark:text-neutral-300">برچسب ها</div>
       <div className="-mx-1 flex flex-nowrap items-center gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
-        {canViewAllRequests && <button type="button" onClick={onShowAllRequests} className="inline-flex whitespace-nowrap rounded-full bg-white px-3 py-1.5 text-xs font-medium text-[#c35e0c] shadow-sm ring-1 ring-[#f48120]/50 transition hover:bg-orange-50 dark:bg-transparent dark:text-orange-300 dark:hover:bg-orange-500/10">همه درخواست‌ها</button>}
+        {canViewAllRequests && <button type="button" onClick={onShowAllRequests} aria-pressed={showAllRequests} className={`inline-flex whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium shadow-sm ring-1 transition ${showAllRequests ? "bg-[#f48120] text-white ring-[#f48120]" : "bg-white text-[#c35e0c] ring-[#f48120]/50 hover:bg-orange-50 dark:bg-transparent dark:text-orange-300 dark:hover:bg-orange-500/10"}`}>همه درخواست‌ها</button>}
         <button type="button" onClick={() => setOwnership(ownership === "mine" ? "" : "mine")} className={`inline-flex whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium shadow-sm ring-1 transition ${paymentTagClass(ownership === "mine")}`}>درخواست‌های من</button>
         <button type="button" onClick={() => setOwnership(ownership === "incoming" ? "" : "incoming")} className={`inline-flex whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium shadow-sm ring-1 transition ${paymentTagClass(ownership === "incoming")}`}>موارد ارسال‌شده به من</button>
         {[['pending', 'در انتظار تأیید'], ['awaiting_payment', 'در انتظار پرداخت'], ['approved', 'پرداخت شد'], ['returned', 'برگشت خورد'], ['rejected', 'رد شد'], ['tenkhah', 'تنخواه']].map(([key, label]) => <button key={key} type="button" onClick={() => setStatus(status === key ? "" : key)} className={`inline-flex whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium transition ${statusBadgeClass(key, status === key)}`}>{label}</button>)}
