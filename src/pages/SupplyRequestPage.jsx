@@ -9,7 +9,7 @@ import { useSearchParams } from "react-router-dom";
 import Card from "../components/ui/Card.jsx";
 import JalaliPopupDatePicker from "../components/JalaliPopupDatePicker.jsx";
 import { useAuth } from "../components/AuthProvider.jsx";
-import { canOpenPage } from "../utils/pageAccess";
+import { useFeatureAccess } from "../hooks/useFeatureAccess.js";
 import { SupplyActionsPanel } from "./SupplyActionsPage.jsx";
 import { todayJalaliYmd } from "../utils/date.js";
 import { toEnglishDigits } from "../utils/format.js";
@@ -369,8 +369,10 @@ export default function SupplyRequestPage() {
   const [err, setErr] = useState("");
   const [ok, setOk] = useState("");
   const [filterQuery, setFilterQuery] = useState("");
-  const [showAllRequests, setShowAllRequests] = useState(() => searchParams.get("allRequests") === "1");
-  const canViewAllRequests = canOpenPage(user, "/finance/financial-management-dashboard");
+  const { can } = useFeatureAccess("درخواست تأمین");
+  const canViewAllRequests = can("همه درخواست‌ها");
+  const showAllRequests = canViewAllRequests && searchParams.get("allRequests") === "1";
+  const listVersion = useRef(0);
   const [filterStatus, setFilterStatus] = useState("");
   const [filterOwnership, setFilterOwnership] = useState("");
   const [filterUnread, setFilterUnread] = useState(false);
@@ -420,30 +422,32 @@ export default function SupplyRequestPage() {
   }, [user?.id]);
 
   const loadItems = useCallback(async () => {
+    const version = ++listVersion.current;
     if (authLoading) return;
     setLoading(true);
     setErr("");
     try {
-      const listQuery = showAllRequests && canViewAllRequests ? "allRequests=1" : "workflowView=1";
+      const listQuery = showAllRequests ? "allRequests=1" : "workflowView=1";
       const data = await api(`/supply-requests?${listQuery}`);
       const rows = Array.isArray(data?.items) ? data.items : [];
       if (data?.pagination?.hasMore) {
         let page = 2;
         let hasMore = data?.pagination?.hasMore;
-        while (hasMore) {
+        while (hasMore && version === listVersion.current) {
           const next = await api(`/supply-requests?${listQuery}&page=${page++}`);
           rows.push(...(Array.isArray(next?.items) ? next.items : []));
           hasMore = next?.pagination?.hasMore;
         }
       }
-      setItems(rows);
+      if (version === listVersion.current) setItems(rows);
     } catch (ex) {
+      if (version !== listVersion.current) return;
       setErr(friendlyError(ex.message, "دریافت درخواست‌های تامین انجام نشد."));
       setItems([]);
     } finally {
-      setLoading(false);
+      if (version === listVersion.current) setLoading(false);
     }
-  }, [api, authLoading, showAllRequests, canViewAllRequests]);
+  }, [api, authLoading, showAllRequests]);
 
   const loadProjects = useCallback(async () => {
     try {
@@ -461,6 +465,7 @@ export default function SupplyRequestPage() {
   const [loadedFocus, setLoadedFocus] = useState("");
   useEffect(() => {
     let active = true;
+    setItems([]);
     loadItems().then(() => { if (active) setLoadedFocus(requestedRequestId); });
     return () => { active = false; };
   }, [loadItems, requestedRequestId]);
@@ -1079,7 +1084,23 @@ export default function SupplyRequestPage() {
             <RequestFilterBar
               canViewAllRequests={canViewAllRequests}
               showAllRequests={showAllRequests}
-              onToggleAllRequests={() => { setShowAllRequests((current) => !current); setFilterQuery(""); setFilterStatus(""); setFilterOwnership(""); setFilterUnread(false); setFilterProjectId(""); setFilterQuick(""); setFilterFromDate(""); setFilterToDate(""); setFilterTagIds([]); setFilterRequestTypeIds([]); setSelectedIds(new Set()); }}
+              onToggleAllRequests={() => {
+                const params = new URLSearchParams(searchParams);
+                if (showAllRequests) params.delete("allRequests");
+                else params.set("allRequests", "1");
+                setSearchParams(params, { replace: true });
+                setFilterQuery("");
+                setFilterStatus("");
+                setFilterOwnership("");
+                setFilterUnread(false);
+                setFilterProjectId("");
+                setFilterQuick("");
+                setFilterFromDate("");
+                setFilterToDate("");
+                setFilterTagIds([]);
+                setFilterRequestTypeIds([]);
+                setSelectedIds(new Set());
+              }}
               query={filterQuery}
               setQuery={setFilterQuery}
               quick={filterQuick}
@@ -1425,7 +1446,10 @@ export default function SupplyRequestPage() {
             setSelected(null);
             if (requestedRequestId) {
               openedRequestRef.current = "";
-              setSearchParams({}, { replace: true });
+              const params = new URLSearchParams(searchParams);
+              params.delete("request");
+              params.delete("supplyRequest");
+              setSearchParams(params, { replace: true });
             }
           }}
         />
