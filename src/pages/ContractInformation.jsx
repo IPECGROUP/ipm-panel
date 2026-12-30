@@ -2521,19 +2521,8 @@ export default function ContractInformation() {
     setForm((prev) => {
       const financial = normalizeFinancial(prev.financial || {});
       const draft = makeGuaranteeRow(financial.guaranteeDraft || {});
-      const guaranteeNameIsRequired = !isPropertyAndBuildingLeaseContract(prev.general?.contractType);
       const hasAnyValue = [draft.name, draft.type, draft.bankNo, draft.amount, draft.currencyId].some((item) => String(item || "").trim());
       if (!hasAnyValue) return prev;
-      const missing = [];
-      if (guaranteeNameIsRequired && !String(draft.name || "").trim()) missing.push("نام تضمین");
-      if (!String(draft.type || "").trim()) missing.push("نوع");
-      if (!String(draft.bankNo || "").trim()) missing.push("عهده بانک/شماره");
-      if (!hasFinancialAmount(draft.amount)) missing.push("مبلغ");
-      if (!String(draft.currencyId || "").trim()) missing.push("ارز");
-      if (missing.length) {
-        alert(`فیلدهای تضمین اجباری هستند: ${missing.join("، ")}`);
-        return prev;
-      }
 
       return {
         ...prev,
@@ -2602,16 +2591,6 @@ export default function ContractInformation() {
     const id = String(editingGuaranteeId || "");
     if (!id) return;
     const draft = makeGuaranteeRow(editingGuaranteeDraft || {});
-    const missing = [];
-    if (!isPropertyAndBuildingLeaseContract(form.general?.contractType) && !String(draft.name || "").trim()) missing.push("نام تضمین");
-    if (!String(draft.type || "").trim()) missing.push("نوع");
-    if (!String(draft.bankNo || "").trim()) missing.push("عهده بانک/شماره");
-    if (!hasFinancialAmount(draft.amount)) missing.push("مبلغ");
-    if (!String(draft.currencyId || "").trim()) missing.push("ارز");
-    if (missing.length) {
-      alert(`فیلدهای تضمین اجباری هستند: ${missing.join("، ")}`);
-      return;
-    }
     setForm((prev) => {
       const financial = normalizeFinancial(prev.financial || {});
       return {
@@ -2770,7 +2749,13 @@ export default function ContractInformation() {
   };
 
   const saveContractSection = async (sectionId = activeContractTab) => {
-    if (form.documentType !== "appendix") {
+    const canGeneral = canContract("عمومی");
+    const canCalendar = canContract("تقویم قرارداد");
+    const canTechnical = canContract("دامنه کار");
+    const canFinancial = canContract("مالی و تضامین");
+    const canInsurance = canContract("تأمین اجتماعی");
+
+    if (canGeneral && form.documentType !== "appendix") {
       const missing = [];
       if (!String(form.projectId || "").trim()) missing.push("پروژه");
       if (!String(form.documentType || "").trim()) missing.push("سطح");
@@ -2786,7 +2771,7 @@ export default function ContractInformation() {
         return;
       }
     }
-    if (isSocialInsuranceClearanceStatus(form.insurance?.lastStatus)) {
+    if (canInsurance && isSocialInsuranceClearanceStatus(form.insurance?.lastStatus)) {
       const insurance = normalizeInsurance(form.insurance || {});
       const missing = [];
       if (!String(insurance.contractRow || "").trim()) missing.push("ردیف پیمان");
@@ -2844,7 +2829,7 @@ export default function ContractInformation() {
       return;
     }
 
-    if (documentType !== "appendix") {
+    if (canGeneral && documentType !== "appendix") {
       const missing = [];
       if (!String(form.general?.contractType || "").trim()) missing.push("نوع قرارداد");
       if (!String(form.general?.contractSubject || "").trim()) missing.push("موضوع قرارداد");
@@ -2859,7 +2844,7 @@ export default function ContractInformation() {
       }
     }
 
-    {
+    if (canCalendar) {
       const missing = [];
       if (documentType === "appendix") {
         if (!String(form.calendar?.endDate || "").trim()) missing.push("تمدید مدت قرارداد تا تاریخ");
@@ -2874,7 +2859,7 @@ export default function ContractInformation() {
       }
     }
 
-    {
+    if (canTechnical) {
       const missing = [];
       if (!String(form.technical?.serviceScope || "").trim()) missing.push("شرح خدمات");
       if (documentType !== "appendix" && !normalizeIdList(form.technical?.tagIds).length) missing.push("برچسب");
@@ -2884,7 +2869,7 @@ export default function ContractInformation() {
       }
     }
 
-    {
+    if (canFinancial) {
       const financial = normalizeFinancial(form.financial || {});
       const missing = [];
       if (documentType !== "appendix") {
@@ -2908,20 +2893,6 @@ export default function ContractInformation() {
       if (documentType !== "appendix" && !isPropertyAndBuildingLeaseContract(form.general?.contractType) && !financial.breakdownFiles.length) {
         alert("بارگذاری جدول شکست مبلغ قرارداد الزامی است.");
         return;
-      }
-      if (documentType !== "appendix") {
-        const invalidGuarantee = financial.guarantees.find(
-          (row) =>
-            (!isPropertyAndBuildingLeaseContract(form.general?.contractType) && !String(row.name || "").trim()) ||
-            !String(row.type || "").trim() ||
-            !String(row.bankNo || "").trim() ||
-            !hasFinancialAmount(row.amount) ||
-            !String(row.currencyId || "").trim()
-        );
-        if (invalidGuarantee) {
-          alert("در جدول تضامین، همه فیلدها اجباری هستند.");
-          return;
-        }
       }
     }
 
@@ -4613,7 +4584,7 @@ export default function ContractInformation() {
                         <div className="rounded-2xl border border-black/10 bg-white p-3 dark:border-neutral-800 dark:bg-neutral-900">
                           <div className="grid grid-cols-1 md:grid-cols-[154px_154px_minmax(240px,1.8fr)_minmax(115px,0.85fr)_120px_48px] gap-2 md:items-end">
                             <div>
-                              <div className={labelCls}>نام تضمین{isPropertyAndBuildingLease ? "" : " *"}</div>
+                              <div className={labelCls}>نام تضمین</div>
                               {financialForm.guaranteeDraft?.customName ? (
                                 <input
                                   value={financialForm.guaranteeDraft?.name || ""}
@@ -4640,7 +4611,7 @@ export default function ContractInformation() {
                             </div>
 
                             <div>
-                              <div className={labelCls}>نوع *</div>
+                              <div className={labelCls}>نوع</div>
                               <input
                                 value={financialForm.guaranteeDraft?.type || ""}
                                 onChange={(e) => updateGuaranteeDraft("type", e.target.value)}
@@ -4650,7 +4621,7 @@ export default function ContractInformation() {
                             </div>
 
                             <div>
-                              <div className={labelCls}>عهده بانک/شماره *</div>
+                              <div className={labelCls}>عهده بانک/شماره</div>
                               <input
                                 value={financialForm.guaranteeDraft?.bankNo || ""}
                                 onChange={(e) => updateGuaranteeDraft("bankNo", e.target.value)}
@@ -4660,7 +4631,7 @@ export default function ContractInformation() {
                             </div>
 
                             <div>
-                              <div className={labelCls}>مبلغ *</div>
+                              <div className={labelCls}>مبلغ</div>
                               <input
                                 value={formatAmountInput(financialForm.guaranteeDraft?.amount || "")}
                                 onChange={(e) => updateGuaranteeDraft("amount", e.target.value)}
@@ -4673,7 +4644,7 @@ export default function ContractInformation() {
                             </div>
 
                             <div>
-                              <div className={labelCls}>ارز *</div>
+                              <div className={labelCls}>ارز</div>
                               <select
                                 value={financialForm.guaranteeDraft?.currencyId || ""}
                                 onChange={(e) => updateGuaranteeDraft("currencyId", e.target.value)}
